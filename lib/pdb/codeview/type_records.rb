@@ -39,8 +39,8 @@ module PDB
     end
 
     # Calling conventions (`CV_call_e` / `CallingConvention`).
-    CallingConvention = Class.new(PDB::Enum) do |c|
-      c.type = LibBin::Structure::UInt8
+    CallingConvention = Class.new(Enum) do |c|
+      c.set_type_size 8, false
       c.map = {
         near_c:      0x00,
         far_c:       0x01,
@@ -82,8 +82,8 @@ module PDB
     end
 
     # Member visibility (`CV_access_e` / `MemberAccess`).
-    MemberAccess = Class.new(PDB::Enum) do |c|
-      c.type = LibBin::Structure::UInt8
+    MemberAccess = Class.new(Enum) do |c|
+      c.set_type_size 8, false
       c.map = {
         none:      0,
         private:   1,
@@ -93,8 +93,8 @@ module PDB
     end
 
     # Method dispatch kind (`CV_methodprop_e` / `MethodKind`).
-    MethodKind = Class.new(PDB::Enum) do |c|
-      c.type = LibBin::Structure::UInt8
+    MethodKind = Class.new(Enum) do |c|
+      c.set_type_size 8, false
       c.map = {
         vanilla:      0x00,
         virtual:      0x01,
@@ -110,8 +110,8 @@ module PDB
     FieldAttributes = Class.new(LibBin::Structure::Bitfield) do |c|
       c.type = LibBin::Structure::UInt16_LE
       c.map = {
-        access:       2,
-        method_kind:  3,
+        access:       [2, MemberAccess],
+        method_kind:  [3, MethodKind],
         pseudo:       1,
         no_inherit:   1,
         no_construct: 1,
@@ -123,11 +123,11 @@ module PDB
 
     module FieldAttributesAccessors
       def access_level
-        MemberAccess.decode(attributes.access)
+        attributes.access
       end
 
       def method_kind_name
-        MethodKind.decode(attributes.method_kind)
+        attributes.method_kind
       end
 
       def introducing_virtual?
@@ -165,9 +165,9 @@ module PDB
     end
 
     # `LF_VTSHAPE` (0x000A) virtual function table shape descriptor.
-    class VTShape < LibBin::Structure
-      SlotKind = Class.new(PDB::Enum) do |c|
-        c.type = LibBin::Structure::UInt8
+    class VTShape < Structure
+      SlotKind = Class.new(Enum) do |c|
+        c.set_type_size 8, false
         c.map = {
           near:   0x00,
           far:    0x01,
@@ -180,8 +180,8 @@ module PDB
         }
       end
 
-      uint16_le :count
-      uint8     :descriptor_bytes, length: "count / 2 + count % 2"
+      uint16 :count
+      uint8  :descriptor_bytes, length: "count / 2 + count % 2"
 
       def slots
         @slots ||= begin
@@ -192,9 +192,9 @@ module PDB
     end
 
     # `LF_MODIFIER` (0x1001).
-    class Modifier < LibBin::Structure
-      uint32_le      :modified_type
-      register_field :modifiers, ModifierOptions
+    class Modifier < Structure
+      uint32 :modified_type
+      field  :modifiers, ModifierOptions
 
       def const?
         modifiers.const == 1
@@ -210,9 +210,9 @@ module PDB
     end
 
     # `LF_POINTER` (0x1002).
-    class Pointer < LibBin::Structure
-      PointerKind = Class.new(PDB::Enum) do |c|
-        c.type = LibBin::Structure::UInt8
+    class Pointer < Structure
+      PointerKind = Class.new(Enum) do |c|
+        c.set_type_size 8, false
         c.map = {
           near16:          0x00,
           far16:           0x01,
@@ -231,8 +231,8 @@ module PDB
         }
       end
 
-      PointerMode = Class.new(PDB::Enum) do |c|
-        c.type = LibBin::Structure::UInt8
+      PointerMode = Class.new(Enum) do |c|
+        c.set_type_size 8, false
         c.map = {
           pointer:                 0x00,
           lvalue_reference:        0x01,
@@ -245,8 +245,8 @@ module PDB
       PointerAttributes = Class.new(LibBin::Structure::Bitfield) do |c|
         c.type = LibBin::Structure::UInt32_LE
         c.map = {
-          pointer_kind: 5,
-          pointer_mode: 3,
+          pointer_kind: [5, PointerKind],
+          pointer_mode: [3, PointerMode],
           is_flat:      1,
           is_volatile:  1,
           is_const:     1,
@@ -260,8 +260,8 @@ module PDB
         }
       end
 
-      MemberPointerRepresentation = Class.new(PDB::Enum) do |c|
-        c.type = LibBin::Structure::UInt16_LE
+      MemberPointerRepresentation = Class.new(Enum) do |c|
+        c.set_type_size 16, false
         c.map = {
           unknown:              0x00,
           data_single_inh:      0x01,
@@ -275,27 +275,27 @@ module PDB
         }
       end
 
-      class MemberPointerInfo < LibBin::Structure
-        uint32_le      :containing_class
-        register_field :representation, MemberPointerRepresentation
-        uint16_le      :padding
+      class MemberPointerInfo < Structure
+        uint32 :containing_class
+        field  :representation, MemberPointerRepresentation
+        uint16 :padding
       end
 
-      uint32_le      :pointee_type
-      register_field :attributes, PointerAttributes
-      register_field :member_info, MemberPointerInfo, condition: "pointer_to_member?"
+      uint32 :pointee_type
+      field  :attributes, PointerAttributes
+      field  :member_info, MemberPointerInfo, condition: "pointer_to_member?"
 
       def pointer_kind
-        PointerKind.decode(attributes.pointer_kind)
+        attributes.pointer_kind
       end
 
       def pointer_mode
-        PointerMode.decode(attributes.pointer_mode)
+        attributes.pointer_mode
       end
 
       def pointer_to_member?
         m = attributes.pointer_mode
-        m == 2 || m == 3
+        m == :pointer_to_data_member || m == :pointer_to_member_func
       end
 
       def size
@@ -312,144 +312,135 @@ module PDB
     end
 
     # `LF_PROCEDURE` (0x1008).
-    class Procedure < LibBin::Structure
+    class Procedure < Structure
       include FunctionOptionPredicates
 
-      uint32_le      :return_type
-      register_field :calling_convention, CallingConvention
-      register_field :options, FunctionOptions
-      uint16_le      :parameter_count
-      uint32_le      :arg_list_type
+      uint32 :return_type
+      field  :calling_convention, CallingConvention
+      field  :options, FunctionOptions
+      uint16 :parameter_count
+      uint32 :arg_list_type
     end
 
     # `LF_MFUNCTION` (0x1009).
-    class MemberFunction < LibBin::Structure
+    class MemberFunction < Structure
       include FunctionOptionPredicates
 
-      uint32_le      :return_type
-      uint32_le      :class_type
-      uint32_le      :this_type
-      register_field :calling_convention, CallingConvention
-      register_field :options, FunctionOptions
-      uint16_le      :parameter_count
-      uint32_le      :arg_list_type
-      int32_le       :this_pointer_adjustment
+      uint32 :return_type
+      uint32 :class_type
+      uint32 :this_type
+      field  :calling_convention, CallingConvention
+      field  :options, FunctionOptions
+      uint16 :parameter_count
+      uint32 :arg_list_type
+      int32  :this_pointer_adjustment
     end
 
     # `LF_ARGLIST` (0x1201) and `LF_SUBSTR_LIST` (0x1604).
-    class ArgList < LibBin::Structure
-      uint32_le :count
-      uint32_le :arg_types, length: "count"
+    class ArgList < Structure
+      uint32 :count
+      uint32 :arg_types, length: :count
     end
 
     # `LF_BITFIELD` (0x1205).
-    class BitField < LibBin::Structure
-      uint32_le :underlying_type
-      uint8     :length
-      uint8     :position
+    class BitField < Structure
+      uint32 :underlying_type
+      uint8  :length
+      uint8  :position
     end
 
     # `LF_METHODLIST` (0x1206).
-    class MethodList < LibBin::Structure
-      class Entry < LibBin::Structure
+    class MethodList < Structure
+      class Entry < Structure
         include FieldAttributesAccessors
 
-        register_field :attributes, FieldAttributes
-        uint16_le      :padding, expect: 0
-        uint32_le      :method_type
-        uint32_le      :vtable_offset, condition: "introducing_virtual?"
+        field  :attributes, FieldAttributes
+        uint16 :padding, expect: 0
+        uint32 :method_type
+        uint32 :vtable_offset, condition: "introducing_virtual?"
       end
 
-      attr_accessor :entries
-
-      def self.load(input, input_big = LibBin::default_big?, *args)
-        res = new
-        res.entries = []
-        until input.eof?
-          res.entries << Entry.load(input)
-        end
-        res
-      end
+      field :entries, Entry, count: :eof
     end
 
     # `LF_ARRAY` (0x1503).
-    class ArrayType < LibBin::Structure
-      uint32_le      :element_type
-      uint32_le      :index_type
-      register_field :byte_size, NumericLeaf
-      string         :name
+    class ArrayType < Structure
+      uint32  :element_type
+      uint32  :index_type
+      field   :byte_size, NumericLeaf
+      zstring :name
     end
 
     # `LF_CLASS` (0x1504), `LF_STRUCTURE` (0x1505), `LF_INTERFACE` (0x1519).
-    class ClassRecord < LibBin::Structure
+    class ClassRecord < Structure
       include TypePropertyPredicates
 
-      uint16_le      :member_count
-      register_field :property, TypeProperties
-      uint32_le      :field_list
-      uint32_le      :derivation_list
-      uint32_le      :vtable_shape
-      register_field :byte_size, NumericLeaf
-      string         :name
-      string         :unique_name, condition: "property.has_unique_name == 1"
+      uint16  :member_count
+      field   :property, TypeProperties
+      uint32  :field_list
+      uint32  :derivation_list
+      uint32  :vtable_shape
+      field   :byte_size, NumericLeaf
+      zstring :name
+      zstring :unique_name, condition: "property.has_unique_name == 1"
     end
 
     # `LF_UNION` (0x1506).
-    class UnionRecord < LibBin::Structure
+    class UnionRecord < Structure
       include TypePropertyPredicates
 
-      uint16_le      :member_count
-      register_field :property, TypeProperties
-      uint32_le      :field_list
-      register_field :byte_size, NumericLeaf
-      string         :name
-      string         :unique_name, condition: "property.has_unique_name == 1"
+      uint16  :member_count
+      field   :property, TypeProperties
+      uint32  :field_list
+      field   :byte_size, NumericLeaf
+      zstring :name
+      zstring :unique_name, condition: "property.has_unique_name == 1"
     end
 
     # `LF_ENUM` (0x1507).
-    class EnumRecord < LibBin::Structure
+    class EnumRecord < Structure
       include TypePropertyPredicates
 
-      uint16_le      :enumerator_count
-      register_field :property, TypeProperties
-      uint32_le      :underlying_type
-      uint32_le      :field_list
-      string         :name
-      string         :unique_name, condition: "property.has_unique_name == 1"
+      uint16  :enumerator_count
+      field   :property, TypeProperties
+      uint32  :underlying_type
+      uint32  :field_list
+      zstring :name
+      zstring :unique_name, condition: "property.has_unique_name == 1"
     end
 
     # `LF_LABEL` (0x000E).
-    class Label < LibBin::Structure
-      uint16_le :mode
+    class Label < Structure
+      uint16 :mode
     end
 
     # `LF_PRECOMP` (0x1509).
-    class Precomp < LibBin::Structure
-      uint32_le :start_index
-      uint32_le :count
-      uint32_le :signature
-      string    :name
+    class Precomp < Structure
+      uint32  :start_index
+      uint32  :count
+      uint32  :signature
+      zstring :name
     end
 
     # `LF_ENDPRECOMP` (0x0014).
-    class EndPrecomp < LibBin::Structure
-      uint32_le :signature
+    class EndPrecomp < Structure
+      uint32 :signature
     end
 
     # `LF_TYPESERVER2` (0x1515).
-    class TypeServer2 < LibBin::Structure
-      register_field :guid, GUID
-      uint32_le      :age
-      string         :name
+    class TypeServer2 < Structure
+      field   :guid, GUID
+      uint32  :age
+      zstring :name
     end
 
     # `LF_VFTABLE` (0x151D).
-    class VFTable < LibBin::Structure
-      uint32_le :complete_class
-      uint32_le :overridden_vftable
-      uint32_le :vfptr_offset
-      uint32_le :names_byte_size
-      string    :raw_names, "names_byte_size"
+    class VFTable < Structure
+      uint32 :complete_class
+      uint32 :overridden_vftable
+      uint32 :vfptr_offset
+      uint32 :names_byte_size
+      string :raw_names, :names_byte_size
 
       def method_names
         raw_names.split("\x00".b)
@@ -457,44 +448,44 @@ module PDB
     end
 
     # IPI ID records (`0x1601`..`0x1607`).
-    class FuncId < LibBin::Structure
-      uint32_le :parent_scope
-      uint32_le :function_type
-      string    :name
+    class FuncId < Structure
+      uint32  :parent_scope
+      uint32  :function_type
+      zstring :name
     end
 
-    class MemberFuncId < LibBin::Structure
-      uint32_le :parent_type
-      uint32_le :function_type
-      string    :name
+    class MemberFuncId < Structure
+      uint32  :parent_type
+      uint32  :function_type
+      zstring :name
     end
 
-    class BuildInfo < LibBin::Structure
-      uint16_le :count
-      uint32_le :arg_ids, length: "count"
+    class BuildInfo < Structure
+      uint16 :count
+      uint32 :arg_ids, length: :count
     end
 
-    class StringId < LibBin::Structure
-      uint32_le :substrings_id
-      string    :text
+    class StringId < Structure
+      uint32  :substrings_id
+      zstring :text
     end
 
-    class UdtSrcLine < LibBin::Structure
-      uint32_le :udt_type
-      uint32_le :source_file_id
-      uint32_le :line_number
+    class UdtSrcLine < Structure
+      uint32 :udt_type
+      uint32 :source_file_id
+      uint32 :line_number
     end
 
-    class UdtModSrcLine < LibBin::Structure
-      uint32_le :udt_type
-      uint32_le :source_file_id
-      uint32_le :line_number
-      uint16_le :module_index
+    class UdtModSrcLine < Structure
+      uint32 :udt_type
+      uint32 :source_file_id
+      uint32 :line_number
+      uint16 :module_index
     end
 
     # `LF_FIELDLIST` (0x1203) containing inline sub-records separated by optional
     # `LF_PAD0..LF_PAD15` (`0xF0..0xFF`) alignment bytes.
-    class FieldList < LibBin::Structure
+    class FieldList < Structure
       LF_BCLASS     = 0x1400
       LF_VBCLASS    = 0x1401
       LF_IVBCLASS   = 0x1402
@@ -511,108 +502,108 @@ module PDB
       LF_BINTERFACE = 0x151a
       LF_PAD0       = 0xf0
 
-      class BaseClass < LibBin::Structure
+      class BaseClass < Structure
         include FieldAttributesAccessors
 
-        uint16_le      :leaf
-        register_field :attributes, FieldAttributes
-        uint32_le      :base_type
-        register_field :offset, NumericLeaf
+        uint16 :leaf
+        field  :attributes, FieldAttributes
+        uint32 :base_type
+        field  :offset, NumericLeaf
       end
 
-      class VirtualBaseClass < LibBin::Structure
+      class VirtualBaseClass < Structure
         include FieldAttributesAccessors
 
-        uint16_le      :leaf
-        register_field :attributes, FieldAttributes
-        uint32_le      :base_type
-        uint32_le      :vbptr_type
-        register_field :vbptr_offset, NumericLeaf
-        register_field :vtable_index, NumericLeaf
+        uint16 :leaf
+        field  :attributes, FieldAttributes
+        uint32 :base_type
+        uint32 :vbptr_type
+        field  :vbptr_offset, NumericLeaf
+        field  :vtable_index, NumericLeaf
 
         def indirect?
           leaf == LF_IVBCLASS
         end
       end
 
-      class IndexContinuation < LibBin::Structure
-        uint16_le :leaf, expect: LF_INDEX
-        uint16_le :padding, expect: 0
-        uint32_le :continuation_type
+      class IndexContinuation < Structure
+        uint16 :leaf, expect: LF_INDEX
+        uint16 :padding, expect: 0
+        uint32 :continuation_type
       end
 
-      class VFuncTab < LibBin::Structure
-        uint16_le :leaf, expect: LF_VFUNCTAB
-        uint16_le :padding, expect: 0
-        uint32_le :pointer_type
+      class VFuncTab < Structure
+        uint16 :leaf, expect: LF_VFUNCTAB
+        uint16 :padding, expect: 0
+        uint32 :pointer_type
       end
 
-      class VFuncOff < LibBin::Structure
-        uint16_le :leaf, expect: LF_VFUNCOFF
-        uint16_le :padding, expect: 0
-        uint32_le :pointer_type
-        int32_le  :offset
+      class VFuncOff < Structure
+        uint16 :leaf, expect: LF_VFUNCOFF
+        uint16 :padding, expect: 0
+        uint32 :pointer_type
+        int32  :offset
       end
 
-      class Enumerator < LibBin::Structure
+      class Enumerator < Structure
         include FieldAttributesAccessors
 
-        uint16_le      :leaf, expect: LF_ENUMERATE
-        register_field :attributes, FieldAttributes
-        register_field :value, NumericLeaf
-        string         :name
+        uint16  :leaf, expect: LF_ENUMERATE
+        field   :attributes, FieldAttributes
+        field   :value, NumericLeaf
+        zstring :name
       end
 
-      class DataMember < LibBin::Structure
+      class DataMember < Structure
         include FieldAttributesAccessors
 
-        uint16_le      :leaf, expect: LF_MEMBER
-        register_field :attributes, FieldAttributes
-        uint32_le      :member_type
-        register_field :offset, NumericLeaf
-        string         :name
+        uint16  :leaf, expect: LF_MEMBER
+        field   :attributes, FieldAttributes
+        uint32  :member_type
+        field   :offset, NumericLeaf
+        zstring :name
       end
 
-      class StaticDataMember < LibBin::Structure
+      class StaticDataMember < Structure
         include FieldAttributesAccessors
 
-        uint16_le      :leaf, expect: LF_STMEMBER
-        register_field :attributes, FieldAttributes
-        uint32_le      :member_type
-        string         :name
+        uint16  :leaf, expect: LF_STMEMBER
+        field   :attributes, FieldAttributes
+        uint32  :member_type
+        zstring :name
       end
 
-      class OverloadedMethod < LibBin::Structure
-        uint16_le :leaf, expect: LF_METHOD
-        uint16_le :count
-        uint32_le :method_list
-        string    :name
+      class OverloadedMethod < Structure
+        uint16  :leaf, expect: LF_METHOD
+        uint16  :count
+        uint32  :method_list
+        zstring :name
       end
 
-      class NestedType < LibBin::Structure
-        uint16_le :leaf, expect: LF_NESTTYPE
-        uint16_le :padding, expect: 0
-        uint32_le :nested_type
-        string    :name
+      class NestedType < Structure
+        uint16  :leaf, expect: LF_NESTTYPE
+        uint16  :padding, expect: 0
+        uint32  :nested_type
+        zstring :name
       end
 
-      class NestedTypeEx < LibBin::Structure
+      class NestedTypeEx < Structure
         include FieldAttributesAccessors
 
-        uint16_le      :leaf, expect: LF_NESTTYPEEX
-        register_field :attributes, FieldAttributes
-        uint32_le      :nested_type
-        string         :name
+        uint16  :leaf, expect: LF_NESTTYPEEX
+        field   :attributes, FieldAttributes
+        uint32  :nested_type
+        zstring :name
       end
 
-      class OneMethod < LibBin::Structure
+      class OneMethod < Structure
         include FieldAttributesAccessors
 
-        uint16_le      :leaf, expect: LF_ONEMETHOD
-        register_field :attributes, FieldAttributes
-        uint32_le      :method_type
-        uint32_le      :vtable_offset, condition: "introducing_virtual?"
-        string         :name
+        uint16  :leaf, expect: LF_ONEMETHOD
+        field   :attributes, FieldAttributes
+        uint32  :method_type
+        uint32  :vtable_offset, condition: "introducing_virtual?"
+        zstring :name
       end
 
       SUBRECORD_MAP = {
@@ -634,26 +625,27 @@ module PDB
 
       attr_accessor :entries
 
-      def self.load(input, input_big = LibBin::default_big?, *args)
+      def self.load(input, _input_big = false, *args)
+        io = input.is_a?(String) ? StringIO.new(input, "rb") : input
         res = new
         res.entries = []
-        until input.eof?
-          while (b = input.getbyte) && b >= LF_PAD0
+        until io.eof?
+          while (b = io.getbyte) && b >= LF_PAD0
           end
           break unless b
 
-          input.ungetbyte(b)
-          break if input.pos + 2 > input.size
+          io.ungetbyte(b)
+          break if io.pos + 2 > io.size
 
-          pos = input.pos
-          leaf = input.read(2).unpack1("S<")
-          input.pos = pos
+          pos = io.pos
+          leaf = io.read(2).unpack1("S<")
+          io.pos = pos
           klass = SUBRECORD_MAP[leaf]
           unless klass
             raise PDB::Error, "Unsupported LF_FIELDLIST member leaf 0x#{leaf.to_s(16)} at offset #{pos}"
           end
 
-          res.entries << klass.load(input)
+          res.entries << klass.load(io)
         end
         res
       end
@@ -670,8 +662,8 @@ module PDB
     end
 
     # Leaf kinds stored in TPI (Stream 2) and IPI (Stream 4).
-    TypeLeafKind = Class.new(PDB::Enum) do |c|
-      c.type = LibBin::Structure::UInt16_LE
+    TypeLeafKind = Class.new(Enum) do |c|
+      c.set_type_size 16, false
       c.map = {
         vtshape:          0x000a,
         label:            0x000e,
@@ -734,10 +726,10 @@ module PDB
     }.freeze
 
     # Individual CodeView type record inside TPI / IPI streams (`CV_typ_t` target).
-    class TypeRecord < LibBin::Structure
-      uint16_le      :length
-      register_field :kind, TypeLeafKind
-      string         :raw_data, "length - 2"
+    class TypeRecord < Structure
+      uint16 :length
+      field  :kind, TypeLeafKind
+      string :raw_data, "length - 2"
 
       attr_accessor :byte_offset, :type_index
 
@@ -748,7 +740,7 @@ module PDB
       def payload
         @payload ||= begin
           klass = PAYLOAD_CLASSES[kind]
-          klass ? klass.load(StringIO.new(raw_data, "rb")) : UnknownTypeRecord.new(kind, raw_data)
+          klass ? klass.load(raw_data) : UnknownTypeRecord.new(kind, raw_data)
         end
       end
     end

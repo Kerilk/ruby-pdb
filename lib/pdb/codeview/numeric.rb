@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
 require_relative "../primitives"
 
@@ -152,11 +151,11 @@ module PDB
     # CodeView variable-length numeric leaf (`APSInteger` / `LF_NUMERIC` encoding).
     # Values `< 0x8000` are stored inline in `leaf`; values `>= 0x8000` carry a tag
     # followed by typed scalar/string bytes.
-    class NumericLeaf < LibBin::Structure
+    class NumericLeaf < Structure
       NUMERIC_THRESHOLD = 0x8000
 
-      Kind = Class.new(PDB::Enum) do |c|
-        c.type = LibBin::Structure::UInt16_LE
+      Kind = Class.new(Enum) do |c|
+        c.set_type_size 16, false
         c.map = {
           char:       0x8000, # LF_CHAR
           short:      0x8001, # LF_SHORT
@@ -208,10 +207,10 @@ module PDB
         real16:     2
       }.freeze
 
-      uint16_le :leaf
-      uint16_le :var_length, condition: "numeric_kind == :varstring"
-      string    :raw_bytes,  "payload_byte_size", condition: "numeric? && numeric_kind != :utf8string"
-      string    :utf8_zstr,  condition: "numeric? && numeric_kind == :utf8string"
+      uint16  :leaf
+      uint16  :var_length, condition: "numeric_kind == :varstring"
+      string  :raw_bytes,  :payload_byte_size, condition: "numeric? && numeric_kind != :utf8string"
+      zstring :utf8_zstr,  condition: "numeric? && numeric_kind == :utf8string"
 
       def numeric?
         leaf >= NUMERIC_THRESHOLD
@@ -237,24 +236,19 @@ module PDB
           when :ulong     then raw_bytes.unpack1("L<")
           when :quadword  then raw_bytes.unpack1("q<")
           when :uquadword then raw_bytes.unpack1("Q<")
-          when :real16    then LibBin::Structure::Half_LE.load(StringIO.new(raw_bytes, "rb"))
+          when :real16    then LibBin::Structure::Half_LE.load(raw_bytes)
           when :real32    then raw_bytes.unpack1("e")
           when :real64    then raw_bytes.unpack1("E")
-          when :real48    then decode_ext_float(:BORLAND48, :Float, raw_bytes)
-          when :real80    then decode_ext_float(:IEEE_binary80, :BigDecimal, raw_bytes)
-          when :real128   then decode_ext_float(:IEEE_binary128, :BigDecimal, raw_bytes)
+          when :real48    then LibBin::Structure::Borland48_LE.load(raw_bytes)
+          when :real80    then LibBin::Structure::Float80_LE.load(raw_bytes)
+          when :real128   then LibBin::Structure::Float128_LE.load(raw_bytes)
           when :complex32 then Complex.rect(*raw_bytes.unpack("ee"))
           when :complex64 then Complex.rect(*raw_bytes.unpack("EE"))
-          when :complex80
-            [decode_ext_float(:IEEE_binary80, :BigDecimal, raw_bytes[0, 10]),
-             decode_ext_float(:IEEE_binary80, :BigDecimal, raw_bytes[10, 10])]
-          when :complex128
-            [decode_ext_float(:IEEE_binary128, :BigDecimal, raw_bytes[0, 16]),
-             decode_ext_float(:IEEE_binary128, :BigDecimal, raw_bytes[16, 16])]
+          when :complex80 then LibBin::Structure::Float80_LE.load(raw_bytes, false, nil, nil, 2)
+          when :complex128 then LibBin::Structure::Float128_LE.load(raw_bytes, false, nil, nil, 2)
           when :varstring then raw_bytes.dup
           when :utf8string
-            s = utf8_zstr.delete_suffix("\x00".b)
-            s.force_encoding(Encoding::UTF_8)
+            utf8_zstr.dup.force_encoding(Encoding::UTF_8)
           when :octword
             lo, hi = raw_bytes.unpack("Q<q<")
             lo | (hi << 64)
@@ -268,25 +262,6 @@ module PDB
           else
             raise PDB::Error, "Unsupported CodeView numeric leaf 0x#{leaf.to_s(16)}"
           end
-        end
-      end
-
-      private
-
-      def decode_ext_float(const_name, target_type_sym, bytes)
-        unless defined?(Flt)
-          begin
-            require "bigdecimal" if target_type_sym == :BigDecimal
-            require "float-formats"
-          rescue LoadError
-            # Optional gem(s) not installed; return raw bytes below.
-          end
-        end
-        if defined?(Flt) && Flt.const_defined?(const_name) && Object.const_defined?(target_type_sym)
-          target_class = Object.const_get(target_type_sym)
-          Flt.const_get(const_name).from_bytes(bytes).to(target_class, :exact)
-        else
-          bytes.dup
         end
       end
     end

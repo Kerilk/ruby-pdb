@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
 require_relative "../primitives"
 require_relative "numeric"
@@ -9,8 +8,8 @@ require_relative "type_records"
 module PDB
   module CodeView
     # CodeView symbol record kind tags (`SYM_ENUM_e` / `SymbolKind`).
-    SymbolKind = Class.new(PDB::Enum) do |c|
-      c.type = LibBin::Structure::UInt16_LE
+    SymbolKind = Class.new(Enum) do |c|
+      c.set_type_size 16, false
       c.map = {
         s_end:            0x0006,
         s_frameproc:      0x1012,
@@ -51,11 +50,11 @@ module PDB
 
     module SymbolPayloads
       # `S_END` (0x0006) / `S_INLINESITE_END` (0x114E).
-      class ScopeEnd < LibBin::Structure
+      class ScopeEnd < Structure
       end
 
       # `S_FRAMEPROC` (0x1012) (`FRAMEPROCSYM`).
-      class FrameProc < LibBin::Structure
+      class FrameProc < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
           c.type = LibBin::Structure::UInt32_LE
           c.map = {
@@ -84,25 +83,25 @@ module PDB
           }
         end
 
-        uint32_le      :frame_size
-        uint32_le      :pad_size
-        uint32_le      :pad_offset
-        uint32_le      :saved_regs_size
-        uint32_le      :eh_offset
-        uint16_le      :eh_section
-        register_field :flags, Flags
+        uint32 :frame_size
+        uint32 :pad_size
+        uint32 :pad_offset
+        uint32 :saved_regs_size
+        uint32 :eh_offset
+        uint16 :eh_section
+        field  :flags, Flags
       end
 
       # `S_OBJNAME` (0x1101) (`OBJNAMESYM`).
-      class ObjName < LibBin::Structure
-        uint32_le :signature
-        string    :name
+      class ObjName < Structure
+        uint32  :signature
+        zstring :name
       end
 
       # `S_THUNK32` (0x1102) (`THUNKSYM32`).
-      class Thunk32 < LibBin::Structure
-        Ordinal = Class.new(PDB::Enum) do |c|
-          c.type = LibBin::Structure::UInt8
+      class Thunk32 < Structure
+        Ordinal = Class.new(Enum) do |c|
+          c.set_type_size 8, false
           c.map = {
             notype:   0,
             adjustor: 1,
@@ -114,78 +113,72 @@ module PDB
           }
         end
 
-        uint32_le      :parent_offset
-        uint32_le      :end_offset
-        uint32_le      :next_offset
-        uint32_le      :offset
-        uint16_le      :segment
-        uint16_le      :length
-        register_field :ordinal, Ordinal
-        string         :name
-        attr_accessor  :variant
-
-        def self.load(input, input_big = LibBin::default_big?, *args)
-          res = super
-          res.variant = input.read || "".b
-          res
-        end
+        uint32  :parent_offset
+        uint32  :end_offset
+        uint32  :next_offset
+        uint32  :offset
+        uint16  :segment
+        uint16  :length
+        field   :ordinal, Ordinal
+        zstring :name
+        string  :variant, :eof
       end
 
       # `S_BLOCK32` (0x1103) (`BLOCKSYM32`).
-      class Block32 < LibBin::Structure
-        uint32_le :parent_offset
-        uint32_le :end_offset
-        uint32_le :length
-        uint32_le :offset
-        uint16_le :segment
-        string    :name
+      class Block32 < Structure
+        uint32  :parent_offset
+        uint32  :end_offset
+        uint32  :length
+        uint32  :offset
+        uint16  :segment
+        zstring :name
       end
 
       # `S_LABEL32` (0x1105) (`LABELSYM32`).
-      class Label32 < LibBin::Structure
-        uint32_le :offset
-        uint16_le :segment
-        uint8     :flags
-        string    :name
+      class Label32 < Structure
+        uint32  :offset
+        uint16  :segment
+        uint8   :flags
+        zstring :name
       end
 
       # `S_REGISTER` (0x1106) (`REGSYM`).
-      class Register < LibBin::Structure
-        uint32_le :type_index
-        uint16_le :register
-        string    :name
+      class Register < Structure
+        uint32  :type_index
+        uint16  :register
+        zstring :name
       end
 
       # `S_CONSTANT` (0x1107) (`CONSTSYM`).
-      class Constant < LibBin::Structure
-        uint32_le      :type_index
-        register_field :value, NumericLeaf
-        string         :name
+      class Constant < Structure
+        uint32  :type_index
+        field   :value, NumericLeaf
+        zstring :name
       end
 
       # `S_UDT` (0x1108) (`UDTSYM`).
-      class UDT < LibBin::Structure
-        uint32_le :type_index
-        string    :name
+      class UDT < Structure
+        uint32  :type_index
+        zstring :name
       end
 
       # `S_BPREL32` (0x110B) (`BPRELSYM32`).
-      class BPRel32 < LibBin::Structure
-        int32_le  :offset
-        uint32_le :type_index
-        string    :name
+      class BPRel32 < Structure
+        int32   :offset
+        uint32  :type_index
+        zstring :name
       end
 
       # `S_LDATA32` (0x110C) / `S_GDATA32` (0x110D) (`DATASYM32`).
-      class Data32 < LibBin::Structure
-        uint32_le :type_index
-        uint32_le :offset
-        uint16_le :segment
-        string    :name
+      class Data32 < Structure
+        uint32  :type_index
+        uint32  :offset
+        uint16  :segment
+        zstring :name
       end
 
       # `S_PUB32` (0x110E) (`PUBSYM32`).
-      class Public32 < LibBin::Structure
+      class Public32 < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
           c.type = LibBin::Structure::UInt32_LE
           c.map = {
@@ -197,17 +190,17 @@ module PDB
           }
         end
 
-        register_field :flags, Flags
-        uint32_le      :offset
-        uint16_le      :segment
-        string         :name
+        field   :flags, Flags
+        uint32  :offset
+        uint16  :segment
+        zstring :name
 
         def code?     = flags.code == 1
         def function? = flags.function == 1
       end
 
       # `S_LPROC32` (0x110F), `S_GPROC32` (0x1110), `S_LPROC32_ID` (0x1146), `S_GPROC32_ID` (0x1147) (`PROCSYM32`).
-      class Proc32 < LibBin::Structure
+      class Proc32 < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
           c.type = LibBin::Structure::UInt8
           c.map = {
@@ -222,29 +215,49 @@ module PDB
           }
         end
 
-        uint32_le      :parent_offset
-        uint32_le      :end_offset
-        uint32_le      :next_offset
-        uint32_le      :code_size
-        uint32_le      :debug_start
-        uint32_le      :debug_end
-        uint32_le      :type_index
-        uint32_le      :offset
-        uint16_le      :segment
-        register_field :flags, Flags
-        string         :name
+        uint32  :parent_offset
+        uint32  :end_offset
+        uint32  :next_offset
+        uint32  :code_size
+        uint32  :debug_start
+        uint32  :debug_end
+        uint32  :type_index
+        uint32  :offset
+        uint16  :segment
+        field   :flags, Flags
+        zstring :name
       end
 
       # `S_REGREL32` (0x1111) (`REGREL32`).
-      class RegRel32 < LibBin::Structure
-        int32_le  :offset
-        uint32_le :type_index
-        uint16_le :register
-        string    :name
+      class RegRel32 < Structure
+        int32   :offset
+        uint32  :type_index
+        uint16  :register
+        zstring :name
+      end
+
+      # Shared helper for parsing trailing NUL-separated key/value pairs in `S_COMPILE2` / `S_ENVBLOCK`.
+      module EnvPairsParser
+        def env_pairs
+          @env_pairs ||= begin
+            pairs = {}
+            if raw_env_block && !raw_env_block.empty?
+              strs = raw_env_block.split("\x00".b)
+              strs.each_slice(2) do |k, v|
+                break if k.nil? || k.empty?
+
+                pairs[k] = v || "".b
+              end
+            end
+            pairs
+          end
+        end
       end
 
       # `S_COMPILE2` (0x1116) (`COMPILESYM`).
-      class Compile2 < LibBin::Structure
+      class Compile2 < Structure
+        include EnvPairsParser
+
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
           c.type = LibBin::Structure::UInt32_LE
           c.map = {
@@ -265,37 +278,20 @@ module PDB
           }
         end
 
-        register_field :flags, Flags
-        register_field :machine, PDB::CPUType
-        uint16_le      :frontend_major
-        uint16_le      :frontend_minor
-        uint16_le      :frontend_build
-        uint16_le      :backend_major
-        uint16_le      :backend_minor
-        uint16_le      :backend_build
-        string         :version_string
-
-        attr_accessor :env_pairs
-
-        def self.load(input, input_big = LibBin::default_big?, *args)
-          res = super
-          pairs = {}
-          rest = input.read
-          if rest && !rest.empty?
-            strs = rest.split("\x00".b)
-            strs.each_slice(2) do |k, v|
-              break if k.nil? || k.empty?
-
-              pairs[k] = v || "".b
-            end
-          end
-          res.env_pairs = pairs
-          res
-        end
+        field   :flags, Flags
+        field   :machine, PDB::CPUType
+        uint16  :frontend_major
+        uint16  :frontend_minor
+        uint16  :frontend_build
+        uint16  :backend_major
+        uint16  :backend_minor
+        uint16  :backend_build
+        zstring :version_string
+        string  :raw_env_block, :eof
       end
 
       # `S_COMPILE3` (0x113C) (`COMPILESYM3`).
-      class Compile3 < LibBin::Structure
+      class Compile3 < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
           c.type = LibBin::Structure::UInt32_LE
           c.map = {
@@ -316,53 +312,39 @@ module PDB
           }
         end
 
-        register_field :flags, Flags
-        register_field :machine, PDB::CPUType
-        uint16_le      :frontend_major
-        uint16_le      :frontend_minor
-        uint16_le      :frontend_build
-        uint16_le      :frontend_qfe
-        uint16_le      :backend_major
-        uint16_le      :backend_minor
-        uint16_le      :backend_build
-        uint16_le      :backend_qfe
-        string         :version_string
+        field   :flags, Flags
+        field   :machine, PDB::CPUType
+        uint16  :frontend_major
+        uint16  :frontend_minor
+        uint16  :frontend_build
+        uint16  :frontend_qfe
+        uint16  :backend_major
+        uint16  :backend_minor
+        uint16  :backend_build
+        uint16  :backend_qfe
+        zstring :version_string
       end
 
       # `S_ENVBLOCK` (0x113D) (`ENVBLOCKSYM`).
-      class EnvBlock < LibBin::Structure
-        uint8 :flags
-        attr_accessor :env_pairs
+      class EnvBlock < Structure
+        include EnvPairsParser
 
-        def self.load(input, input_big = LibBin::default_big?, *args)
-          res = super
-          pairs = {}
-          rest = input.read
-          if rest && !rest.empty?
-            strs = rest.split("\x00".b)
-            strs.each_slice(2) do |k, v|
-              break if k.nil? || k.empty?
-
-              pairs[k] = v || "".b
-            end
-          end
-          res.env_pairs = pairs
-          res
-        end
+        uint8  :flags
+        string :raw_env_block, :eof
       end
 
       # `S_UNAMESPACE` (0x1124) (`UNAMESPACESYM`).
-      class UsingNamespace < LibBin::Structure
-        string :name
+      class UsingNamespace < Structure
+        zstring :name
       end
 
       # `S_PROCREF` (0x1125), `S_DATAREF` (0x1126), `S_LPROCREF` (0x1127) (`REFSYM2`).
       # Note: `module_index` is 1-based (`imod`). `symbol_offset` is a byte offset into that module's stream.
-      class RefSym2 < LibBin::Structure
-        uint32_le :name_checksum
-        uint32_le :symbol_offset
-        uint16_le :module_index
-        string    :name
+      class RefSym2 < Structure
+        uint32  :name_checksum
+        uint32  :symbol_offset
+        uint16  :module_index
+        zstring :name
 
         def zero_based_module_index
           module_index.zero? ? nil : module_index - 1
@@ -370,75 +352,69 @@ module PDB
       end
 
       # `S_TRAMPOLINE` (0x112C) (`TRAMPOLINESYM`).
-      class Trampoline < LibBin::Structure
-        uint16_le :trampoline_type
-        uint16_le :thunk_size
-        uint32_le :thunk_offset
-        uint32_le :target_offset
-        uint16_le :thunk_section
-        uint16_le :target_section
+      class Trampoline < Structure
+        uint16 :trampoline_type
+        uint16 :thunk_size
+        uint32 :thunk_offset
+        uint32 :target_offset
+        uint16 :thunk_section
+        uint16 :target_section
       end
 
       # `S_SECTION` (0x1136) (`SECTIONSYM`).
-      class Section < LibBin::Structure
-        uint16_le      :section_number
-        uint8          :alignment
-        uint8          :reserved
-        uint32_le      :rva
-        uint32_le      :length
-        register_field :characteristics, PDB::ImageCharacteristics
-        string         :name
+      class Section < Structure
+        uint16  :section_number
+        uint8   :alignment
+        uint8   :reserved
+        uint32  :rva
+        uint32  :length
+        field   :characteristics, PDB::ImageCharacteristics
+        zstring :name
       end
 
       # `S_COFFGROUP` (0x1137) (`COFFGROUPSYM`).
-      class CoffGroup < LibBin::Structure
-        uint32_le      :size
-        register_field :characteristics, PDB::ImageCharacteristics
-        uint32_le      :offset
-        uint16_le      :segment
-        string         :name
+      class CoffGroup < Structure
+        uint32  :size
+        field   :characteristics, PDB::ImageCharacteristics
+        uint32  :offset
+        uint16  :segment
+        zstring :name
       end
 
       # `S_CALLSITEINFO` (0x1139) (`CALLSITEINFO`).
-      class CallSiteInfo < LibBin::Structure
-        uint32_le :offset
-        uint16_le :segment
-        uint16_le :padding
-        uint32_le :type_index
+      class CallSiteInfo < Structure
+        uint32 :offset
+        uint16 :segment
+        uint16 :padding
+        uint32 :type_index
       end
 
       # `S_LOCAL` (0x113E) (`LOCALSYM`).
-      class Local < LibBin::Structure
-        uint32_le :type_index
-        uint16_le :flags
-        string    :name
+      class Local < Structure
+        uint32  :type_index
+        uint16  :flags
+        zstring :name
       end
 
       # `S_BUILDINFO` (0x114C) (`BUILDINFOSYM`).
-      class BuildInfoSym < LibBin::Structure
-        uint32_le :build_id
+      class BuildInfoSym < Structure
+        uint32 :build_id
       end
 
       # `S_INLINESITE` (0x114D) (`INLINESITESYM`).
-      class InlineSite < LibBin::Structure
-        uint32_le :parent_offset
-        uint32_le :end_offset
-        uint32_le :inlinee_id
-        attr_accessor :binary_annotations
-
-        def self.load(input, input_big = LibBin::default_big?, *args)
-          res = super
-          res.binary_annotations = input.read || "".b
-          res
-        end
+      class InlineSite < Structure
+        uint32 :parent_offset
+        uint32 :end_offset
+        uint32 :inlinee_id
+        string :binary_annotations, :eof
       end
 
       # `S_FILESTATIC` (0x1153) (`FILESTATICSYM`).
-      class FileStatic < LibBin::Structure
-        uint32_le :type_index
-        uint32_le :mod_filename_offset
-        uint16_le :flags
-        string    :name
+      class FileStatic < Structure
+        uint32  :type_index
+        uint32  :mod_filename_offset
+        uint16  :flags
+        zstring :name
       end
 
       class UnknownSymbol
@@ -489,17 +465,17 @@ module PDB
     }.freeze
 
     # Individual CodeView symbol record in global `snSymRecs` or per-module symbol stream.
-    class SymbolRecord < LibBin::Structure
-      uint16_le      :length
-      register_field :kind, SymbolKind
-      string         :raw_data, "length - 2"
+    class SymbolRecord < Structure
+      uint16 :length
+      field  :kind, SymbolKind
+      string :raw_data, "length - 2"
 
       attr_accessor :stream_offset
 
       def payload
         @payload ||= begin
           klass = SYMBOL_PAYLOAD_CLASSES[kind]
-          klass ? klass.load(StringIO.new(raw_data, "rb")) : SymbolPayloads::UnknownSymbol.new(kind, raw_data)
+          klass ? klass.load(raw_data) : SymbolPayloads::UnknownSymbol.new(kind, raw_data)
         end
       end
     end

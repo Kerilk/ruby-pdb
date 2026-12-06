@@ -6,19 +6,19 @@ require "libbin"
 module PDB
   class Error < StandardError; end
 
-  # Base class for PDB Enum fields with clean value->symbol lookup.
-  class Enum < LibBin::Structure::Enum
-    def self.decode(val)
-      (@inverse_map ||= map.invert.freeze).fetch(val, val)
-    end
+  # Base structure class for little-endian Microsoft PDB / CodeView formats.
+  class Structure < LibBin::Structure
+    endian :little
   end
 
+  Enum = LibBin::Structure::Enum
+
   # 128-bit UUID / GUID stored in mixed-endian Microsoft format (UUID).
-  class GUID < LibBin::Structure
-    uint32_le :data1
-    uint16_le :data2
-    uint16_le :data3
-    uint8     :data4, length: 8
+  class GUID < Structure
+    uint32 :data1
+    uint16 :data2
+    uint16 :data3
+    uint8  :data4, length: 8
 
     def to_s
       format(
@@ -30,9 +30,9 @@ module PDB
 
   # Sparse bitset serialized as a 32-bit word count followed by little-endian
   # uint32 words (`SparseBitVector` in LLVM / `BitVector` in MS PDB).
-  class BitVector < LibBin::Structure
-    uint32_le :word_count
-    uint32_le :words, length: "word_count"
+  class BitVector < Structure
+    uint32 :word_count
+    uint32 :words, length: :word_count
 
     def [](index)
       word = words[index / 32]
@@ -66,18 +66,18 @@ module PDB
   end
 
   # Entry pair inside a serialized PDB HashTable (`uint32 key, uint32 value`).
-  class HashTableEntry < LibBin::Structure
-    uint32_le :key
-    uint32_le :value
+  class HashTableEntry < Structure
+    uint32 :key
+    uint32 :value
   end
 
   # Generic PDB open-addressed hash table (`HashTable<uint32_t>` in LLVM / `Map` in MS PDB).
-  class HashTable < LibBin::Structure
-    uint32_le      :size
-    uint32_le      :capacity
-    register_field :present, BitVector
-    register_field :deleted, BitVector
-    register_field :entries, HashTableEntry, count: "size"
+  class HashTable < Structure
+    uint32 :size
+    uint32 :capacity
+    field  :present, BitVector
+    field  :deleted, BitVector
+    field  :entries, HashTableEntry, count: :size
 
     def to_h
       @to_h ||= begin
@@ -97,10 +97,10 @@ module PDB
 
   # Serialized string-keyed hash table stored in PDB Info Stream (`named_stream_map`).
   # Keys in `hash_table` are byte offsets into `string_buffer`.
-  class StringHash < LibBin::Structure
-    uint32_le      :string_buffer_size
-    string         :string_buffer, "string_buffer_size"
-    register_field :hash_table, HashTable
+  class StringHash < Structure
+    uint32 :string_buffer_size
+    string :string_buffer, :string_buffer_size
+    field  :hash_table, HashTable
 
     def to_h
       @to_h ||= hash_table.to_h.each_with_object({}) do |(offset, value), out|
@@ -119,16 +119,16 @@ module PDB
   # Global string table stream (`/names`, and DBI `ECInfo` substream).
   # Format: magic `0xEFFEEFFE`, hash_version (1 or 2), packed NUL-terminated
   # strings, hash-bucket index array, and active string count.
-  class NameStream < LibBin::Structure
+  class NameStream < Structure
     SIGNATURE = 0xEFFEEFFE
 
-    uint32_le :signature, expect: SIGNATURE
-    uint32_le :hash_version
-    uint32_le :string_buffer_size
-    string    :string_buffer, "string_buffer_size"
-    uint32_le :num_slots
-    uint32_le :string_offsets, length: "num_slots"
-    uint32_le :name_count
+    uint32 :signature, expect: SIGNATURE
+    uint32 :hash_version
+    uint32 :string_buffer_size
+    string :string_buffer, :string_buffer_size
+    uint32 :num_slots
+    uint32 :string_offsets, length: :num_slots
+    uint32 :name_count
 
     def string_at(offset)
       return nil if offset.nil? || offset >= string_buffer.bytesize
@@ -297,20 +297,16 @@ module PDB
 
   # 40-byte PE COFF `IMAGE_SECTION_HEADER` stored in DBI debug header streams
   # (`section_header_stream` / `section_header_orig_stream`).
-  class ImageSectionHeader < LibBin::Structure
-    string         :raw_name, 8
-    uint32_le      :virtual_size
-    uint32_le      :virtual_address
-    uint32_le      :raw_data_size
-    uint32_le      :raw_data_pointer
-    uint32_le      :relocations_pointer
-    uint32_le      :line_numbers_pointer
-    uint16_le      :num_relocations
-    uint16_le      :num_line_numbers
-    register_field :characteristics, ImageCharacteristics
-
-    def name
-      @name ||= raw_name.unpack1("Z*")
-    end
+  class ImageSectionHeader < Structure
+    zstring  :name, 8
+    uint32   :virtual_size
+    uint32   :virtual_address
+    uint32   :raw_data_size
+    uint32   :raw_data_pointer
+    uint32   :relocations_pointer
+    uint32   :line_numbers_pointer
+    uint16   :num_relocations
+    uint16   :num_line_numbers
+    field    :characteristics, ImageCharacteristics
   end
 end

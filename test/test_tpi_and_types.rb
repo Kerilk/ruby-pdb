@@ -17,7 +17,14 @@ class TestTpiAndTypes < Minitest::Test
       [[0x800a, 18_000_000_000].pack("vQ<"), 18_000_000_000],
       [[0x8010, 3].pack("vv") + "abc".b, "abc"],
       [[0x801b].pack("v") + "utf8\x00".b, "utf8"],
-      [[0x801c, 0x3C00].pack("vS<"), 1.0] # IEEE binary16 1.0 via libbin Half_LE
+      [[0x801c, 0x3C00].pack("vS<"), 1.0], # IEEE binary16 1.0
+      [[0x800b, 129, 0, 0x40].pack("vCV C"), 1.5], # Borland48 1.5
+      [[0x8007, 0xC000_0000_0000_0000, 0x3FFF].pack("vQ<S<"), BigDecimal("1.5")], # Float80 1.5
+      [[0x8008, 0, 0x3FFF_8000_0000_0000].pack("vQ<Q<"), BigDecimal("1.5")], # Float128 1.5
+      [[0x800e, 0x8000_0000_0000_0000, 0x3FFF, 0x8000_0000_0000_0000, 0x4000].pack("vQ<S<Q<S<"),
+       [BigDecimal("1.0"), BigDecimal("2.0")]], # Complex80
+      [[0x800f, 0, 0x3FFF_0000_0000_0000, 0, 0x4000_0000_0000_0000].pack("vQ<Q<Q<Q<"),
+       [BigDecimal("1.0"), BigDecimal("2.0")]] # Complex128
     ]
 
     cases.each do |raw, expected|

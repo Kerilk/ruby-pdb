@@ -10,8 +10,8 @@ module PDB
     module DebugSubsections
       CV_LINES_HAVE_COLUMNS = 0x0001
 
-      SubsectionKind = Class.new(PDB::Enum) do |c|
-        c.type = LibBin::Structure::UInt32_LE
+      SubsectionKind = Class.new(Enum) do |c|
+        c.set_type_size 32, false
         c.map = {
           symbols:       0x00f1, # DEBUG_S_SYMBOLS
           lines:         0x00f2, # DEBUG_S_LINES
@@ -25,11 +25,11 @@ module PDB
       end
 
       # `DEBUG_S_LINES` (0x00F2) fragment header.
-      class LineFragmentHeader < LibBin::Structure
-        uint32_le :reloc_offset
-        uint16_le :reloc_segment
-        uint16_le :flags
-        uint32_le :code_size
+      class LineFragmentHeader < Structure
+        uint32 :reloc_offset
+        uint16 :reloc_segment
+        uint16 :flags
+        uint32 :code_size
 
         def has_columns?
           (flags & CV_LINES_HAVE_COLUMNS) != 0
@@ -37,14 +37,14 @@ module PDB
       end
 
       # Block of line mappings for one source file within a `DEBUG_S_LINES` fragment.
-      class LineBlockHeader < LibBin::Structure
-        uint32_le :file_checksum_offset
-        uint32_le :num_lines
-        uint32_le :block_byte_size
+      class LineBlockHeader < Structure
+        uint32 :file_checksum_offset
+        uint32 :num_lines
+        uint32 :block_byte_size
       end
 
       # Single PC-offset to line-number entry (`CV_Line_t`).
-      class LineNumberEntry < LibBin::Structure
+      class LineNumberEntry < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
           c.type = LibBin::Structure::UInt32_LE
           c.map = {
@@ -54,8 +54,8 @@ module PDB
           }
         end
 
-        uint32_le      :offset
-        register_field :info, Flags
+        uint32 :offset
+        field  :info, Flags
 
         def start_line
           info.start_line
@@ -70,61 +70,41 @@ module PDB
         end
       end
 
-      class ColumnNumberEntry < LibBin::Structure
-        uint16_le :start_column
-        uint16_le :end_column
+      class ColumnNumberEntry < Structure
+        uint16 :start_column
+        uint16 :end_column
       end
 
-      LineFileBlock = Struct.new(:header, :lines, :columns, keyword_init: true)
+      class LineFileBlock < Structure
+        field :header, LineBlockHeader
+        field :lines, LineNumberEntry, count: "header\\num_lines"
+        field :columns, ColumnNumberEntry, count: "header\\num_lines", condition: "__parent.header.has_columns?"
+      end
 
-      class LinesSubsection
-        attr_reader :header, :blocks
-
-        def self.load(io)
-          hdr = LineFragmentHeader.load(io)
-          blocks = []
-          until io.eof?
-            blk_hdr = LineBlockHeader.load(io)
-            lines = Array.new(blk_hdr.num_lines) { LineNumberEntry.load(io) }
-            columns = hdr.has_columns? ? Array.new(blk_hdr.num_lines) { ColumnNumberEntry.load(io) } : nil
-            blocks << LineFileBlock.new(header: blk_hdr, lines: lines, columns: columns)
-          end
-          new(hdr, blocks)
-        end
-
-        def initialize(header, blocks)
-          @header = header
-          @blocks = blocks
-        end
+      class LinesSubsection < Structure
+        field :header, LineFragmentHeader
+        field :blocks, LineFileBlock, count: :eof
       end
 
       # `DEBUG_S_STRINGTABLE` (0x00F3) NUL-terminated string table.
-      class StringTableSubsection
-        attr_reader :raw_data
-
-        def self.load(io)
-          new(io.read || "".b)
-        end
-
-        def initialize(raw_data)
-          @raw_data = raw_data
-        end
+      class StringTableSubsection < Structure
+        string :raw_data, :eof
 
         def string_at(offset)
-          return nil if offset.nil? || offset >= @raw_data.bytesize
+          return nil if offset.nil? || offset >= raw_data.bytesize
 
-          @raw_data.unpack1("@#{offset}Z*")
+          raw_data.unpack1("@#{offset}Z*")
         end
 
         def strings
-          @raw_data.split("\x00".b)
+          raw_data.split("\x00".b)
         end
       end
 
       # `DEBUG_S_FILECHKSMS` (0x00F4) file checksum entries (`CV_FileChecksum_t`).
-      class FileChecksumEntry < LibBin::Structure
-        HashType = Class.new(PDB::Enum) do |c|
-          c.type = LibBin::Structure::UInt8
+      class FileChecksumEntry < Structure
+        HashType = Class.new(Enum) do |c|
+          c.set_type_size 8, false
           c.map = {
             none:   0,
             md5:    1,
@@ -133,10 +113,10 @@ module PDB
           }
         end
 
-        uint32_le      :file_name_offset
-        uint8          :checksum_size
-        register_field :hash_type, HashType
-        string         :checksum_bytes, "checksum_size"
+        uint32 :file_name_offset
+        uint8  :checksum_size
+        field  :hash_type, HashType
+        string :checksum_bytes, :checksum_size
 
         attr_accessor :entry_offset
 
@@ -196,15 +176,12 @@ module PDB
         end
 
         def payload
-          @payload ||= begin
-            io = StringIO.new(@raw_data, "rb")
-            case @kind
-            when :lines          then LinesSubsection.load(io)
-            when :string_table   then StringTableSubsection.load(io)
-            when :file_checksums then FileChecksumsSubsection.load(io)
-            else UnknownSubsection.new(@kind, @raw_data)
-            end
-          end
+          @payload ||= case @kind
+                       when :lines          then LinesSubsection.load(@raw_data)
+                       when :string_table   then StringTableSubsection.load(@raw_data)
+                       when :file_checksums then FileChecksumsSubsection.load(StringIO.new(@raw_data, "rb"))
+                       else UnknownSubsection.new(@kind, @raw_data)
+                       end
         end
       end
 

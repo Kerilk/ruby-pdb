@@ -6,9 +6,9 @@ require_relative "primitives"
 
 module PDB
   # PDB Stream 1 header (`PdbStreamHeader`).
-  class InfoStreamHeader < LibBin::Structure
-    Version = Class.new(PDB::Enum) do |c|
-      c.type = LibBin::Structure::UInt32_LE
+  class InfoStreamHeader < Structure
+    Version = Class.new(Enum) do |c|
+      c.set_type_size 32, false
       c.map = {
         vc2:     19941610,
         vc4:     19950623,
@@ -23,16 +23,16 @@ module PDB
       }
     end
 
-    register_field :version, Version
-    uint32_le      :signature
-    uint32_le      :age
-    register_field :guid, GUID
+    field  :version, Version
+    uint32 :signature
+    uint32 :age
+    field  :guid, GUID
   end
 
   # PDB Info Stream (Stream 1).
   # Note: VC70/VC80 typically emits a trailing zero sentinel after `named_stream_map`,
-  # whereas VC110/VC140 emits a sequence of `uint32_le` feature signatures until EOF.
-  class InfoStream < LibBin::Structure
+  # whereas VC110/VC140 emits a sequence of `uint32` feature signatures until EOF.
+  class InfoStream < Structure
     FEATURE_SIGNATURES = {
       0x00000000 => :none,
       20091201   => :vc110,
@@ -41,10 +41,9 @@ module PDB
       0x494E494D => :minimal_debug_info
     }.freeze
 
-    register_field :header, InfoStreamHeader
-    register_field :named_stream_map, StringHash
-
-    attr_accessor :raw_feature_sigs
+    field  :header, InfoStreamHeader
+    field  :named_stream_map, StringHash
+    uint32 :raw_feature_sigs, count: :eof
 
     def feature_sigs
       @feature_sigs ||= (raw_feature_sigs || []).filter_map do |sig|
@@ -57,28 +56,21 @@ module PDB
     def named_streams
       named_stream_map.to_h
     end
-
-    def self.load(input, input_big = LibBin::default_big?, *args)
-      res = super
-      rest = input.read
-      res.raw_feature_sigs = rest && !rest.empty? ? rest.unpack("V*") : []
-      res
-    end
   end
 
   # Header of the `/src/headerblock` embedded-source directory stream.
-  class SrcHeaderBlockHeader < LibBin::Structure
-    uint32_le :version
-    uint32_le :size
-    uint64_le :file_time
-    uint32_le :age
-    uint8     :padding, length: 44
+  class SrcHeaderBlockHeader < Structure
+    uint32 :version
+    uint32 :size
+    uint64 :file_time
+    uint32 :age
+    uint8  :padding, length: 44
   end
 
   # Metadata entry in `/src/headerblock`.
-  class SrcHeaderBlockEntry < LibBin::Structure
-    Compression = Class.new(PDB::Enum) do |c|
-      c.type = LibBin::Structure::UInt8
+  class SrcHeaderBlockEntry < Structure
+    Compression = Class.new(Enum) do |c|
+      c.set_type_size 8, false
       c.map = {
         none:               0,
         run_length_encoded: 1,
@@ -88,30 +80,30 @@ module PDB
       }
     end
 
-    uint32_le      :size
-    uint32_le      :version, expect: 19980827
-    uint32_le      :crc
-    uint32_le      :file_size
-    uint32_le      :file_name_index
-    uint32_le      :obj_name_index
-    uint32_le      :virtual_file_name_index
-    register_field :compression, Compression
-    uint8          :is_virtual
-    uint16_le      :padding
-    uint8          :reserved, length: 8
+    uint32 :size
+    uint32 :version, expect: 19980827
+    uint32 :crc
+    uint32 :file_size
+    uint32 :file_name_index
+    uint32 :obj_name_index
+    uint32 :virtual_file_name_index
+    field  :compression, Compression
+    uint8  :is_virtual
+    uint16 :padding
+    uint8  :reserved, length: 8
   end
 
-  class SrcHeaderBlockEntryHashPair < LibBin::Structure
-    uint32_le      :key
-    register_field :value, SrcHeaderBlockEntry
+  class SrcHeaderBlockEntryHashPair < Structure
+    uint32 :key
+    field  :value, SrcHeaderBlockEntry
   end
 
-  class SrcHeaderBlockEntryHash < LibBin::Structure
-    uint32_le      :size
-    uint32_le      :capacity
-    register_field :present, BitVector
-    register_field :deleted, BitVector
-    register_field :entries, SrcHeaderBlockEntryHashPair, count: "size"
+  class SrcHeaderBlockEntryHash < Structure
+    uint32 :size
+    uint32 :capacity
+    field  :present, BitVector
+    field  :deleted, BitVector
+    field  :entries, SrcHeaderBlockEntryHashPair, count: :size
 
     def to_h
       @to_h ||= begin
@@ -127,8 +119,8 @@ module PDB
     end
   end
 
-  class SrcHeaderBlock < LibBin::Structure
-    register_field :header, SrcHeaderBlockHeader
-    register_field :entries_hash, SrcHeaderBlockEntryHash
+  class SrcHeaderBlock < Structure
+    field :header, SrcHeaderBlockHeader
+    field :entries_hash, SrcHeaderBlockEntryHash
   end
 end

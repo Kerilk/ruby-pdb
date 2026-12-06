@@ -1,31 +1,30 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
 require_relative "primitives"
 require_relative "codeview/type_records"
 
 module PDB
   # TPI (Stream 2) and IPI (Stream 4) type record streams and optional hash stream.
-  class TpiStream < LibBin::Structure
+  class TpiStream < Structure
     TYPE_INDEX_BEGIN_MIN = 0x1000
 
-    class Header < LibBin::Structure
-      uint32_le :version
-      uint32_le :header_size
-      uint32_le :type_index_begin
-      uint32_le :type_index_end
-      uint32_le :type_record_bytes
-      int16_le  :hash_stream_index
-      int16_le  :hash_aux_stream_index
-      uint32_le :hash_key_size
-      uint32_le :num_hash_buckets
-      int32_le  :hash_value_buffer_offset
-      uint32_le :hash_value_buffer_length
-      int32_le  :index_offset_buffer_offset
-      uint32_le :index_offset_buffer_length
-      int32_le  :hash_adj_buffer_offset
-      uint32_le :hash_adj_buffer_length
+    class Header < Structure
+      uint32 :version
+      uint32 :header_size
+      uint32 :type_index_begin
+      uint32 :type_index_end
+      uint32 :type_record_bytes
+      int16  :hash_stream_index
+      int16  :hash_aux_stream_index
+      uint32 :hash_key_size
+      uint32 :num_hash_buckets
+      int32  :hash_value_buffer_offset
+      uint32 :hash_value_buffer_length
+      int32  :index_offset_buffer_offset
+      uint32 :index_offset_buffer_length
+      int32  :hash_adj_buffer_offset
+      uint32 :hash_adj_buffer_length
 
       def type_count
         return 0 if type_index_end <= type_index_begin
@@ -40,9 +39,9 @@ module PDB
 
     # Pair in the TPI/IPI `index_offset_buffer` mapping a `type_index` checkpoint
     # to its byte offset relative to the start of the type records region.
-    class IndexOffset < LibBin::Structure
-      uint32_le :type_index
-      uint32_le :offset
+    class IndexOffset < Structure
+      uint32 :type_index
+      uint32 :offset
     end
 
     # Parsed contents of the auxiliary hash stream referenced by `header.hash_stream_index`.
@@ -58,24 +57,23 @@ module PDB
           hash_values = header.hash_key_size == 4 ? raw.unpack("V*") : raw
         end
 
-        index_offsets = []
-        if header.index_offset_buffer_offset >= 0 && header.index_offset_buffer_length > 0
-          io.seek(header.index_offset_buffer_offset)
-          pairs = (io.read(header.index_offset_buffer_length) || "".b).unpack("V*")
-          index_offsets = pairs.each_slice(2).map do |ti, off|
-            entry = IndexOffset.new
-            entry.type_index = ti
-            entry.offset = off
-            entry
-          end
-        end
+        index_offsets = if header.index_offset_buffer_offset >= 0 && header.index_offset_buffer_length > 0
+                          IndexOffset.load(
+                            io, nil, nil, nil, header.index_offset_buffer_length / 8,
+                            offset: header.index_offset_buffer_offset,
+                            limit:  header.index_offset_buffer_length
+                          )
+                        else
+                          []
+                        end
 
-        hash_adjustments = nil
-        if header.hash_adj_buffer_offset >= 0 && header.hash_adj_buffer_length > 0
-          io.seek(header.hash_adj_buffer_offset)
-          adj_io = StringIO.new(io.read(header.hash_adj_buffer_length) || "".b, "rb")
-          hash_adjustments = PDB::HashTable.load(adj_io)
-        end
+        hash_adjustments = if header.hash_adj_buffer_offset >= 0 && header.hash_adj_buffer_length > 0
+                             PDB::HashTable.load(
+                               io,
+                               offset: header.hash_adj_buffer_offset,
+                               limit:  header.hash_adj_buffer_length
+                             )
+                           end
 
         new(hash_values: hash_values, index_offsets: index_offsets, hash_adjustments: hash_adjustments)
       end
@@ -87,12 +85,12 @@ module PDB
       end
     end
 
-    register_field :header, Header
-    register_field :records, CodeView::TypeRecord, count: "header\\type_count"
+    field :header, Header
+    field :records, CodeView::TypeRecord, count: "header\\type_count"
 
     attr_accessor :hash_stream
 
-    def self.load(input, input_big = LibBin::default_big?, *args)
+    def self.load(input, input_big = nil, *args)
       res = super
       offset = 0
       begin_ti = res.header.type_index_begin
