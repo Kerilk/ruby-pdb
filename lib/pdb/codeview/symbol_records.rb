@@ -9,7 +9,7 @@ module PDB
   module CodeView
     # CodeView symbol record kind tags (`SYM_ENUM_e` / `SymbolKind`).
     SymbolKind = Class.new(Enum) do |c|
-      c.set_type_size 16, false
+      c.type = LibBin::Structure::UInt16
       c.map = {
         s_end:            0x0006,
         s_frameproc:      0x1012,
@@ -56,7 +56,7 @@ module PDB
       # `S_FRAMEPROC` (0x1012) (`FRAMEPROCSYM`).
       class FrameProc < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32_LE
+          c.type = LibBin::Structure::UInt32
           c.map = {
             has_alloca:            1,
             has_setjmp:            1,
@@ -101,7 +101,7 @@ module PDB
       # `S_THUNK32` (0x1102) (`THUNKSYM32`).
       class Thunk32 < Structure
         Ordinal = Class.new(Enum) do |c|
-          c.set_type_size 8, false
+          c.type = LibBin::Structure::UInt8
           c.map = {
             notype:   0,
             adjustor: 1,
@@ -180,7 +180,7 @@ module PDB
       # `S_PUB32` (0x110E) (`PUBSYM32`).
       class Public32 < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32_LE
+          c.type = LibBin::Structure::UInt32
           c.map = {
             code:     1,
             function: 1,
@@ -259,7 +259,7 @@ module PDB
         include EnvPairsParser
 
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32_LE
+          c.type = LibBin::Structure::UInt32
           c.map = {
             source_language:    8,
             edit_and_continue:  1,
@@ -293,7 +293,7 @@ module PDB
       # `S_COMPILE3` (0x113C) (`COMPILESYM3`).
       class Compile3 < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32_LE
+          c.type = LibBin::Structure::UInt32
           c.map = {
             source_language:    8,
             edit_and_continue:  1,
@@ -365,7 +365,7 @@ module PDB
       class Section < Structure
         uint16  :section_number
         uint8   :alignment
-        uint8   :reserved
+        skip    1 # reserved
         uint32  :rva
         uint32  :length
         field   :characteristics, PDB::ImageCharacteristics
@@ -385,7 +385,7 @@ module PDB
       class CallSiteInfo < Structure
         uint32 :offset
         uint16 :segment
-        uint16 :padding
+        skip   2 # padding
         uint32 :type_index
       end
 

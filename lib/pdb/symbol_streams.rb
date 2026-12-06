@@ -50,7 +50,7 @@ module PDB
     uint32 :num_thunks
     uint32 :thunk_size
     uint16 :thunk_table_section
-    uint16 :padding
+    skip   2 # padding
     uint32 :thunk_table_offset
     uint32 :num_sections
   end
@@ -58,7 +58,7 @@ module PDB
   class PsiSectionOffset < Structure
     uint32 :offset
     uint16 :section
-    uint16 :padding
+    skip   2 # padding
   end
 
   # Public Symbol Index Stream (`snPSSyms`, Stream 6 in standard PDBs).

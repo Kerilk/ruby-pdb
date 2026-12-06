@@ -12,7 +12,7 @@ module PDB
 
     class Header < Structure
       Flags = Class.new(LibBin::Structure::Bitfield) do |c|
-        c.type = LibBin::Structure::UInt16_LE
+        c.type = LibBin::Structure::UInt16
         c.map = {
           incremental_link: 1, # fIncLink
           stripped:         1, # fStripped
@@ -40,7 +40,7 @@ module PDB
       uint32 :ec_substream_size      # cbECInfo
       field  :flags, Flags
       field  :machine, PDB::MachineType
-      uint32 :reserved
+      skip   4 # reserved
 
       def new_version_format?
         (build_number & 0x8000) != 0
@@ -58,12 +58,12 @@ module PDB
     # Section Contribution entry (`SC` / `SectionContribEntry`, 28 bytes).
     class SectionContribution < Structure
       uint16 :section                # isect (1-based)
-      uint16 :padding1
+      skip   2 # padding1
       int32  :offset                 # off
       uint32 :size                   # cb
       field  :characteristics, PDB::ImageCharacteristics
       uint16 :module_index           # imod (0-based)
-      uint16 :padding2
+      skip   2 # padding2
       uint32 :data_crc               # dwDataCrc
       uint32 :reloc_crc              # dwRelocCrc
     end
@@ -82,7 +82,7 @@ module PDB
     # Per-module metadata entry (`MODI` / `ModInfoHeader`).
     class ModuleInfo < Structure
       Flags = Class.new(LibBin::Structure::Bitfield) do |c|
-        c.type = LibBin::Structure::UInt16_LE
+        c.type = LibBin::Structure::UInt16
         c.map = {
           written:             1, # fWritten
           ec_enabled:          1, # fECEnabled
@@ -111,7 +111,7 @@ module PDB
     end
 
     SegmentMapDescriptorFlags = Class.new(LibBin::Structure::Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16_LE
+      c.type = LibBin::Structure::UInt16
       c.map = {
         read:                1,
         write:               1,
