@@ -18,5 +18,7 @@ Gem::Specification.new do |spec|
   spec.executables   = ["pdb-dump"]
   spec.require_paths = ["lib"]
 
+  spec.add_dependency "bigdecimal"
+  spec.add_dependency "float-formats"
   spec.add_dependency "libbin", ">= 2.1.0", "< 3.0"
 end
