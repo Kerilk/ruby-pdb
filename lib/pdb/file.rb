@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
 require_relative "version"
 require_relative "primitives"
@@ -14,17 +13,17 @@ require_relative "header_emitter"
 
 module PDB
   # Top-level reader for Microsoft PDB v7.00 files stored in an MSF container.
-  class File < LibBin::Structure
+  class File < Structure
     STREAM_OLD_DIRECTORY = 0
     STREAM_INFO          = 1
     STREAM_TPI           = 2
     STREAM_DBI           = 3
     STREAM_IPI           = 4
 
-    register_field :super_block, MSF::SuperBlock
-    uint32_le      :stream_directory_block_map,
-                   offset: "super_block\\block_map_addr * super_block\\block_size",
-                   count:  "(super_block\\num_directory_bytes + super_block\\block_size - 1) / super_block\\block_size"
+    field  :super_block, MSF::SuperBlock
+    uint32 :stream_directory_block_map,
+           offset: "super_block\\block_map_addr * super_block\\block_size",
+           count:  "(super_block\\num_directory_bytes + super_block\\block_size - 1) / super_block\\block_size"
 
     attr_accessor :stream_directory,
                   :streams,
@@ -43,7 +42,7 @@ module PDB
       end
     end
 
-    def self.load(input, input_big = LibBin::default_big?, *args)
+    def self.load(input, input_big = nil, *args)
       res = super
       sb = res.super_block
 
@@ -91,8 +90,7 @@ module PDB
         if sh_idx && sh_idx != DbiStream::NIL_STREAM && res.stream_non_empty?(sh_idx)
           sh_io = res.streams[sh_idx]
           sh_io.rewind
-          count = sh_io.size / 40
-          res.section_headers = Array.new(count) { ImageSectionHeader.load(sh_io) }
+          res.section_headers = ImageSectionHeader.load(sh_io, nil, nil, nil, sh_io.size / 40)
         else
           res.section_headers = []
         end

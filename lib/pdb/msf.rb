@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
+require_relative "primitives"
 
 module PDB
   # Microsoft Multi-Stream File (MSF v7.00) container structures.
@@ -33,14 +33,14 @@ module PDB
     end
 
     # MSF v7.00 56-byte file header at byte offset 0.
-    class SuperBlock < LibBin::Structure
-      string    :file_magic, 0x20, expect: MAGIC
-      uint32_le :block_size
-      uint32_le :free_block_map_block
-      uint32_le :num_blocks
-      uint32_le :num_directory_bytes
-      uint32_le :unknown
-      uint32_le :block_map_addr
+    class SuperBlock < Structure
+      string :file_magic, 0x20, expect: MAGIC
+      uint32 :block_size
+      uint32 :free_block_map_block
+      uint32 :num_blocks
+      uint32 :num_directory_bytes
+      uint32 :unknown
+      uint32 :block_map_addr
 
       def num_directory_blocks
         (num_directory_bytes + block_size - 1) / block_size
@@ -48,14 +48,14 @@ module PDB
     end
 
     # Stream Directory listing every stream's byte length and its MSF block indices.
-    class StreamDirectory < LibBin::Structure
-      uint32_le :num_streams
-      uint32_le :stream_sizes, length: "num_streams"
-      uint32_le :stream_blocks,
-                length: '(stream_sizes[__iterator] + ..\super_block\block_size - 1) / ..\super_block\block_size',
-                count: "num_streams",
-                sequence: true,
-                condition: "stream_sizes[__iterator] != 0xFFFFFFFF"
+    class StreamDirectory < Structure
+      uint32 :num_streams
+      uint32 :stream_sizes, length: :num_streams
+      uint32 :stream_blocks,
+             length: '(stream_sizes[__iterator] + ..\super_block\block_size - 1) / ..\super_block\block_size',
+             count: :num_streams,
+             sequence: true,
+             condition: "stream_sizes[__iterator] != 0xFFFFFFFF"
     end
   end
 end

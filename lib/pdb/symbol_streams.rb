@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
 require_relative "primitives"
 require_relative "codeview/symbol_records"
@@ -10,9 +9,9 @@ module PDB
   # Hash record inside GSI / PSI symbol hash tables (`HRFile` in MS PDB).
   # Note: `symbol_offset_1based` is stored incremented by 1 so `0` can act as a
   # sentinel; subtract 1 to get the byte offset inside `SymbolRecordStream`.
-  class GsiHashRecord < LibBin::Structure
-    uint32_le :symbol_offset_1based # off (1-based)
-    uint32_le :ref_count            # cRef
+  class GsiHashRecord < Structure
+    uint32 :symbol_offset_1based # off (1-based)
+    uint32 :ref_count            # cRef
 
     def symbol_offset
       symbol_offset_1based.zero? ? nil : symbol_offset_1based - 1
@@ -20,106 +19,55 @@ module PDB
   end
 
   # Header of a GSI hash table (`GSIHashHdr`, 16 bytes).
-  class GsiHashHeader < LibBin::Structure
+  class GsiHashHeader < Structure
     VER_SIGNATURE = 0xFFFFFFFF
     VER_HEADER_70 = 0xF12F091A # (-1 + ('\x00', '\x09', '2', 'F'...)) = 0xeffe0000 + ...
 
-    uint32_le :version_signature # verSignature
-    uint32_le :version_header    # verHdr
-    uint32_le :hash_records_size # cbHr
-    uint32_le :buckets_size      # cbBuckets
+    uint32 :version_signature # verSignature
+    uint32 :version_header    # verHdr
+    uint32 :hash_records_size # cbHr
+    uint32 :buckets_size      # cbBuckets
   end
 
   # Global Symbol Index Stream (`snGSSyms`, Stream 5 in standard PDBs).
-  class GsiStream
+  class GsiStream < Structure
     BITMAP_WORDS = 129 # (4096 + 31) / 32 + 1 = 129 uint32 words (IPHR_HASH = 4096)
 
-    attr_reader :header, :hash_records, :bucket_bitmap, :bucket_offsets
-
-    def self.load(io)
-      hdr = GsiHashHeader.load(io)
-      num_hrs = hdr.hash_records_size / 8
-      raw_hrs = io.read(hdr.hash_records_size) || "".b
-      hrs = raw_hrs.unpack("V#{num_hrs * 2}").each_slice(2).map do |off1, cref|
-        hr = GsiHashRecord.new
-        hr.symbol_offset_1based = off1
-        hr.ref_count = cref
-        hr
-      end
-
-      buckets_raw = io.read(hdr.buckets_size) || "".b
-      bitmap_bytes = BITMAP_WORDS * 4
-      bitmap = buckets_raw.byteslice(0, bitmap_bytes)&.unpack("V*") || []
-      offsets = buckets_raw.byteslice(bitmap_bytes, buckets_raw.bytesize - bitmap_bytes)&.unpack("V*") || []
-
-      new(header: hdr, hash_records: hrs, bucket_bitmap: bitmap, bucket_offsets: offsets)
-    end
-
-    def initialize(header:, hash_records:, bucket_bitmap:, bucket_offsets:)
-      @header = header
-      @hash_records = hash_records
-      @bucket_bitmap = bucket_bitmap
-      @bucket_offsets = bucket_offsets
-    end
+    field  :header, GsiHashHeader
+    field  :hash_records, GsiHashRecord, count: "header\\hash_records_size / 8"
+    uint32 :bucket_bitmap, length: "header\\buckets_size >= #{BITMAP_WORDS * 4} ? #{BITMAP_WORDS} : 0"
+    uint32 :bucket_offsets, length: "header\\buckets_size > #{BITMAP_WORDS * 4} ? (header\\buckets_size - #{BITMAP_WORDS * 4}) / 4 : 0"
 
     def num_present_buckets
-      @bucket_bitmap.sum { |w| w.to_s(2).count("1") }
+      bucket_bitmap.sum { |w| w.to_s(2).count("1") }
     end
   end
 
   # Header of the Public Symbol Index Stream (`PSGSIHDR`, 28 bytes).
-  class PsiHeader < LibBin::Structure
-    uint32_le :sym_hash_size
-    uint32_le :addr_map_size
-    uint32_le :num_thunks
-    uint32_le :thunk_size
-    uint16_le :thunk_table_section
-    uint16_le :padding
-    uint32_le :thunk_table_offset
-    uint32_le :num_sections
+  class PsiHeader < Structure
+    uint32 :sym_hash_size
+    uint32 :addr_map_size
+    uint32 :num_thunks
+    uint32 :thunk_size
+    uint16 :thunk_table_section
+    uint16 :padding
+    uint32 :thunk_table_offset
+    uint32 :num_sections
   end
 
-  class PsiSectionOffset < LibBin::Structure
-    uint32_le :offset
-    uint16_le :section
-    uint16_le :padding
+  class PsiSectionOffset < Structure
+    uint32 :offset
+    uint16 :section
+    uint16 :padding
   end
 
   # Public Symbol Index Stream (`snPSSyms`, Stream 6 in standard PDBs).
-  class PsiStream
-    attr_reader :header, :gsi, :addr_map, :thunk_map, :section_map
-
-    def self.load(io)
-      io.rewind
-      hdr = PsiHeader.load(io)
-      gsi_io = StringIO.new(io.read(hdr.sym_hash_size) || "".b, "rb")
-      gsi = hdr.sym_hash_size > 0 ? GsiStream.load(gsi_io) : nil
-
-      addr_map = hdr.addr_map_size > 0 ? (io.read(hdr.addr_map_size) || "".b).unpack("V*") : []
-      thunk_map = hdr.num_thunks > 0 ? (io.read(hdr.num_thunks * 4) || "".b).unpack("V*") : []
-      section_map = if hdr.num_sections > 0
-                      raw_sects = io.read(hdr.num_sections * 8) || "".b
-                      raw_sects.unpack("Vvv" * hdr.num_sections).each_slice(3).map do |off, sect, pad|
-                        s = PsiSectionOffset.new
-                        s.offset = off
-                        s.section = sect
-                        s.padding = pad
-                        s
-                      end
-                    else
-                      []
-                    end
-
-      new(header: hdr, gsi: gsi, addr_map: addr_map, thunk_map: thunk_map, section_map: section_map)
-    end
-
-    def initialize(header:, gsi:, addr_map:, thunk_map:, section_map:)
-      @header = header
-      @gsi = gsi
-      @addr_map = addr_map
-      @thunk_map = thunk_map
-      @section_map = section_map
-    end
+  class PsiStream < Structure
+    field  :header, PsiHeader
+    field  :gsi, GsiStream, byte_size: "header\\sym_hash_size", condition: "header\\sym_hash_size > 0"
+    uint32 :addr_map, length: "header\\addr_map_size / 4"
+    uint32 :thunk_map, length: "header\\num_thunks"
+    field  :section_map, PsiSectionOffset, count: "header\\num_sections"
   end
 
   # Global Symbol Record Stream (`snSymRecs`, Stream 7 in standard PDBs).
