@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
 require_relative "../primitives"
 require_relative "../debug_streams"
@@ -127,32 +126,22 @@ module PDB
         end
       end
 
-      class FileChecksumsSubsection
-        attr_reader :entries
+      class FileChecksumsSubsection < Structure
+        field :entries, FileChecksumEntry, count: :eof, sequence: true, align: 4
 
-        def self.load(io)
-          entries = []
-          until io.eof?
-            # Align to 4-byte boundary between entries
-            rem = io.pos % 4
-            io.seek(4 - rem, IO::SEEK_CUR) unless rem.zero?
-            break if io.pos + 6 > io.size
-
-            off = io.pos
-            entry = FileChecksumEntry.load(io)
-            entry.entry_offset = off
-            entries << entry
+        def self.load(input, input_big = nil, *args, **kwargs)
+          res = super
+          offset = 0
+          res.entries.each do |entry|
+            entry.entry_offset = offset
+            entry_size = 6 + entry.checksum_size
+            offset += (entry_size + 3) & ~3
           end
-          new(entries)
-        end
-
-        def initialize(entries)
-          @entries = entries
-          @by_offset = nil
+          res
         end
 
         def at_offset(offset)
-          @by_offset ||= @entries.each_with_object({}) { |e, h| h[e.entry_offset] = e }
+          @by_offset ||= entries.each_with_object({}) { |e, h| h[e.entry_offset] = e }
           @by_offset[offset]
         end
       end
@@ -255,10 +244,10 @@ module PDB
 
         def payload
           @payload ||= case @kind
-                       when :symbols             then CodeView::SymbolParser.parse_stream(StringIO.new(@raw_data, "rb"), skip_signature: false)
+                       when :symbols             then CodeView::SymbolParser.parse_stream(@raw_data, skip_signature: false)
                        when :lines               then LinesSubsection.load(@raw_data)
                        when :string_table        then StringTableSubsection.load(@raw_data)
-                       when :file_checksums      then FileChecksumsSubsection.load(StringIO.new(@raw_data, "rb"))
+                       when :file_checksums      then FileChecksumsSubsection.load(@raw_data)
                        when :frame_data          then FrameDataSubsection.load(@raw_data)
                        when :inlinee_lines       then InlineeLinesSubsection.load(@raw_data)
                        when :cross_scope_imports then CrossScopeImportsSubsection.load(@raw_data)
@@ -268,7 +257,8 @@ module PDB
         end
       end
 
-      def self.parse_stream(io, limit: nil)
+      def self.parse_stream(input, limit: nil)
+        io = PDB.to_io(input)
         start_pos = io.pos
         end_pos = limit ? [start_pos + limit, io.size].min : io.size
         subsections = []

@@ -74,7 +74,8 @@ module PDB
   class SymbolRecordStream
     attr_reader :records
 
-    def self.load(io)
+    def self.load(input)
+      io = PDB.to_io(input)
       io.rewind
       records = CodeView::SymbolParser.parse_stream(io, skip_signature: false)
       new(records)
@@ -106,7 +107,8 @@ module PDB
   class ModuleStream
     attr_reader :module_info, :symbols, :c11_lines_data, :c13_subsections
 
-    def self.load(io, module_info)
+    def self.load(input, module_info)
+      io = PDB.to_io(input)
       io.rewind
       syms = if module_info.symbol_byte_size > 4
                CodeView::SymbolParser.parse_stream(

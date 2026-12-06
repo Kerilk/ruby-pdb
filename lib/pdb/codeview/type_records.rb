@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "libbin"
+require_relative "../primitives"
 require_relative "numeric"
 
 module PDB
@@ -626,7 +626,7 @@ module PDB
       attr_accessor :entries
 
       def self.load(input, _input_big = false, *args)
-        io = input.is_a?(String) ? StringIO.new(input, "rb") : input
+        io = PDB.to_io(input)
         res = new
         res.entries = []
         until io.eof?
