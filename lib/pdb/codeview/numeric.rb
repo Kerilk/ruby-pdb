@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "bigdecimal"
-require "complex"
 require "stringio"
 require "libbin"
 require_relative "../primitives"
@@ -242,17 +240,17 @@ module PDB
           when :real16    then LibBin::Structure::Half_LE.load(StringIO.new(raw_bytes, "rb"))
           when :real32    then raw_bytes.unpack1("e")
           when :real64    then raw_bytes.unpack1("E")
-          when :real48    then decode_ext_float(:BORLAND48, Float, raw_bytes)
-          when :real80    then decode_ext_float(:IEEE_binary80, BigDecimal, raw_bytes)
-          when :real128   then decode_ext_float(:IEEE_binary128, BigDecimal, raw_bytes)
+          when :real48    then decode_ext_float(:BORLAND48, :Float, raw_bytes)
+          when :real80    then decode_ext_float(:IEEE_binary80, :BigDecimal, raw_bytes)
+          when :real128   then decode_ext_float(:IEEE_binary128, :BigDecimal, raw_bytes)
           when :complex32 then Complex.rect(*raw_bytes.unpack("ee"))
           when :complex64 then Complex.rect(*raw_bytes.unpack("EE"))
           when :complex80
-            [decode_ext_float(:IEEE_binary80, BigDecimal, raw_bytes[0, 10]),
-             decode_ext_float(:IEEE_binary80, BigDecimal, raw_bytes[10, 10])]
+            [decode_ext_float(:IEEE_binary80, :BigDecimal, raw_bytes[0, 10]),
+             decode_ext_float(:IEEE_binary80, :BigDecimal, raw_bytes[10, 10])]
           when :complex128
-            [decode_ext_float(:IEEE_binary128, BigDecimal, raw_bytes[0, 16]),
-             decode_ext_float(:IEEE_binary128, BigDecimal, raw_bytes[16, 16])]
+            [decode_ext_float(:IEEE_binary128, :BigDecimal, raw_bytes[0, 16]),
+             decode_ext_float(:IEEE_binary128, :BigDecimal, raw_bytes[16, 16])]
           when :varstring then raw_bytes.dup
           when :utf8string
             s = utf8_zstr.delete_suffix("\x00".b)
@@ -275,15 +273,17 @@ module PDB
 
       private
 
-      def decode_ext_float(const_name, target_class, bytes)
+      def decode_ext_float(const_name, target_type_sym, bytes)
         unless defined?(Flt)
           begin
+            require "bigdecimal" if target_type_sym == :BigDecimal
             require "float-formats"
           rescue LoadError
-            # Optional gem not installed; return raw bytes below.
+            # Optional gem(s) not installed; return raw bytes below.
           end
         end
-        if defined?(Flt) && Flt.const_defined?(const_name)
+        if defined?(Flt) && Flt.const_defined?(const_name) && Object.const_defined?(target_type_sym)
+          target_class = Object.const_get(target_type_sym)
           Flt.const_get(const_name).from_bytes(bytes).to(target_class, :exact)
         else
           bytes.dup

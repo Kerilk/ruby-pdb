@@ -140,9 +140,14 @@ module SyntheticPDB
 
   def cv_rec(kind, body)
     # Pad body to maintain 4-byte record size multiple (2 + 2 + body.bytesize)
-    total_payload = 2 + body.bytesize
-    rem = (total_payload + 2) % 4
-    padded_body = rem.zero? ? body : body + ("\x00".b * (4 - rem))
+    rem = (body.bytesize + 4) % 4
+    pad_len = rem.zero? ? 0 : (4 - rem)
+    padding = if kind == 0x1203 && pad_len > 0
+                pad_len.downto(1).map { |k| 0xF0 + k }.pack("C*")
+              else
+                "\x00".b * pad_len
+              end
+    padded_body = body + padding
     [2 + padded_body.bytesize, kind].pack("vv") + padded_body
   end
 
