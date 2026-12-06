@@ -43,17 +43,18 @@ module PDB
       end
     end
 
-    def self.load(input, input_big = nil, *args)
-      res = super
+    def self.load(input, input_big = nil, *args, **kwargs)
+      io = PDB.to_io(input)
+      res = super(io, input_big, *args, **kwargs)
       sb = res.super_block
 
-      dir_io = MSF.read_stream(input, sb.num_directory_bytes, sb.block_size, res.stream_directory_block_map)
+      dir_io = MSF.read_stream(io, sb.num_directory_bytes, sb.block_size, res.stream_directory_block_map)
       res.stream_directory = MSF::StreamDirectory.load(dir_io, input_big, res)
 
       sizes = res.stream_directory.stream_sizes
       blocks = res.stream_directory.stream_blocks
       res.streams = Array.new(res.stream_directory.num_streams) do |i|
-        MSF.read_stream(input, sizes[i], sb.block_size, blocks[i])
+        MSF.read_stream(io, sizes[i], sb.block_size, blocks[i])
       end
 
       if res.streams[STREAM_INFO]&.size.to_i > 0

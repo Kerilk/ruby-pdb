@@ -844,7 +844,8 @@ module PDB
     module SymbolParser
       CV_SIGNATURE_C13 = 4
 
-      def self.parse_stream(io, limit: nil, skip_signature: false)
+      def self.parse_stream(input, limit: nil, skip_signature: false)
+        io = PDB.to_io(input)
         start_pos = io.pos
         end_pos = limit ? [start_pos + limit, io.size].min : io.size
 

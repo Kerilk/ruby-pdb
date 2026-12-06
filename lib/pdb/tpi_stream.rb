@@ -48,7 +48,8 @@ module PDB
     class HashStream
       attr_reader :hash_values, :index_offsets, :hash_adjustments
 
-      def self.load(io, header)
+      def self.load(input, header)
+        io = PDB.to_io(input)
         io.rewind
         hash_values = []
         if header.hash_value_buffer_offset >= 0 && header.hash_value_buffer_length > 0 && header.hash_key_size > 0
@@ -90,7 +91,7 @@ module PDB
 
     attr_accessor :hash_stream
 
-    def self.load(input, input_big = nil, *args)
+    def self.load(input, input_big = nil, *args, **kwargs)
       res = super
       offset = 0
       begin_ti = res.header.type_index_begin

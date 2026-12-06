@@ -1,10 +1,16 @@
 # frozen_string_literal: true
 
 require "set"
+require "stringio"
 require "libbin"
 
 module PDB
   class Error < StandardError; end
+
+  # Normalizes raw binary `String` inputs to a readable `StringIO` for IO-based loaders.
+  def self.to_io(input)
+    input.is_a?(String) ? StringIO.new(input, "rb") : input
+  end
 
   # Base structure class for little-endian Microsoft PDB / CodeView formats.
   class Structure < LibBin::Structure

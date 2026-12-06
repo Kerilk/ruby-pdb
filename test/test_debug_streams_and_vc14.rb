@@ -388,4 +388,49 @@ class TestDebugStreamsAndVc14 < Minitest::Test
 
     assert_equal 0x9002, subs[4].payload.entries[1].global_id
   end
+
+  def test_string_input_loaders_and_file_checksums_edge_cases
+    # FileChecksumsSubsection as a PDB::Structure (padded and unpadded trailing entry)
+    e0 = [10, 3, 1].pack("VCC") + "abc".b # 9 bytes -> padded to 12
+    e1 = [20, 1, 2].pack("VCC") + "x".b   # 7 bytes at offset 12 -> unpadded final entry
+    chk_sub = PDB::CodeView::DebugSubsections::FileChecksumsSubsection.load(e0 + "\x00\x00\x00".b + e1)
+    assert_equal 2, chk_sub.entries.length
+    assert_equal 0, chk_sub.entries[0].entry_offset
+    assert_equal 12, chk_sub.entries[1].entry_offset
+    assert_equal "abc".b, chk_sub.at_offset(0).checksum_bytes
+    assert_equal "x".b, chk_sub.at_offset(12).checksum_bytes
+    assert_empty PDB::CodeView::DebugSubsections::FileChecksumsSubsection.load("".b).entries
+
+    # Direct String input (no StringIO) across all loader/parser APIs
+    sym_data = SyntheticPDB.cv_rec(0x1108, [0x0074].pack("V") + "AliasInt\x00".b)
+    assert_equal 1, PDB::CodeView::SymbolParser.parse_stream(sym_data).length
+    assert_equal 1, PDB::SymbolRecordStream.load(sym_data).records.length
+
+    c13_data = SyntheticPDB.c13_subsection(0x00f3, "note\x00".b)
+    assert_equal 1, PDB::CodeView::DebugSubsections.parse_stream(c13_data).length
+
+    mod_info = PDB::DbiStream::ModuleInfo.new
+    mod_info.symbol_byte_size = 4 + sym_data.bytesize
+    mod_info.c11_lines_byte_size = 0
+    mod_info.c13_lines_byte_size = c13_data.bytesize
+    mod_stream = PDB::ModuleStream.load(([4].pack("V") + sym_data + c13_data), mod_info)
+    assert_equal 1, mod_stream.symbols.length
+    assert_equal 1, mod_stream.c13_subsections.length
+
+    tpi_hdr = PDB::TpiStream::Header.new
+    tpi_hdr.hash_value_buffer_offset = 0
+    tpi_hdr.hash_value_buffer_length = 4
+    tpi_hdr.hash_key_size = 4
+    tpi_hdr.index_offset_buffer_offset = -1
+    tpi_hdr.index_offset_buffer_length = 0
+    tpi_hdr.hash_adj_buffer_offset = -1
+    tpi_hdr.hash_adj_buffer_length = 0
+    hs = PDB::TpiStream::HashStream.load([0x12345678].pack("V"), tpi_hdr)
+    assert_equal [0x12345678], hs.hash_values
+
+    tpi_bytes, = SyntheticPDB.build_tpi_stream([])
+    raw_pdb = SyntheticPDB.build_msf([nil, SyntheticPDB.build_info_stream, tpi_bytes], block_size: 512)
+    pdb = PDB::File.load(raw_pdb)
+    assert_equal 0, pdb.tpi_stream.type_count
+  end
 end
