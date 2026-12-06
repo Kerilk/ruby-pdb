@@ -7,6 +7,7 @@ require_relative "msf"
 require_relative "info_stream"
 require_relative "tpi_stream"
 require_relative "dbi_stream"
+require_relative "debug_streams"
 require_relative "symbol_streams"
 require_relative "resolver"
 require_relative "header_emitter"
@@ -86,14 +87,7 @@ module PDB
       if res.stream_non_empty?(STREAM_DBI)
         res.streams[STREAM_DBI].rewind
         res.dbi_stream = DbiStream.load(res.streams[STREAM_DBI])
-        sh_idx = res.dbi_stream.debug_header&.section_header_stream
-        if sh_idx && sh_idx != DbiStream::NIL_STREAM && res.stream_non_empty?(sh_idx)
-          sh_io = res.streams[sh_idx]
-          sh_io.rewind
-          res.section_headers = ImageSectionHeader.load(sh_io, nil, nil, nil, sh_io.size / 40)
-        else
-          res.section_headers = []
-        end
+        res.section_headers = res.send(:load_section_header_array, res.dbi_stream.debug_header&.section_header_stream)
       end
 
       res
@@ -137,6 +131,24 @@ module PDB
                         end
     end
 
+    # Lazily loaded optional DBI DebugHeader streams.
+    def fpo_stream       = @fpo_stream       = defined?(@fpo_stream)       ? @fpo_stream       : load_debug_header_stream(:fpo_stream, FpoStream)
+    def exception_stream = @exception_stream = defined?(@exception_stream) ? @exception_stream : load_debug_header_stream(:exception_stream, ExceptionStream)
+    def fixup_stream     = @fixup_stream     = defined?(@fixup_stream)     ? @fixup_stream     : load_debug_header_stream(:fixup_stream, FixupStream)
+    def omap_to_src      = @omap_to_src      = defined?(@omap_to_src)      ? @omap_to_src      : load_debug_header_stream(:omap_to_src_stream, OmapStream)
+    def omap_from_src    = @omap_from_src    = defined?(@omap_from_src)    ? @omap_from_src    : load_debug_header_stream(:omap_from_src_stream, OmapStream)
+    def token_rid_map    = @token_rid_map    = defined?(@token_rid_map)    ? @token_rid_map    : load_debug_header_stream(:token_rid_map_stream, TokenRidMapStream)
+    def xdata_stream     = @xdata_stream     = defined?(@xdata_stream)     ? @xdata_stream     : load_debug_header_stream(:xdata_stream, XdataStream)
+    def pdata_stream     = @pdata_stream     = defined?(@pdata_stream)     ? @pdata_stream     : load_debug_header_stream(:pdata_stream, PdataStream)
+    def new_fpo_stream   = @new_fpo_stream   = defined?(@new_fpo_stream)   ? @new_fpo_stream   : load_debug_header_stream(:new_fpo_stream, NewFpoStream)
+
+    # Lazily loaded pre-OMAP original COFF section headers (`section_header_orig_stream`).
+    def section_headers_orig
+      return @section_headers_orig if defined?(@section_headers_orig)
+
+      @section_headers_orig = load_section_header_array(dbi_stream&.debug_header&.section_header_orig_stream)
+    end
+
     # Returns the parsed {ModuleStream} for 0-based `module_index`, or `nil` if absent.
     def module_stream(module_index)
       @module_streams_cache ||= {}
@@ -162,6 +174,28 @@ module PDB
 
     def resolver
       @resolver ||= Resolver.new(self)
+    end
+
+    private
+
+    def load_debug_header_stream(header_method, klass)
+      hdr = dbi_stream&.debug_header
+      return nil unless hdr
+
+      idx = hdr.public_send(header_method)
+      return nil if idx.nil? || idx == DbiStream::NIL_STREAM || !stream_non_empty?(idx)
+
+      io = streams[idx]
+      io.rewind
+      klass.load(io)
+    end
+
+    def load_section_header_array(idx)
+      return [] if idx.nil? || idx == DbiStream::NIL_STREAM || !stream_non_empty?(idx)
+
+      sh_io = streams[idx]
+      sh_io.rewind
+      ImageSectionHeader.load(sh_io, nil, nil, nil, sh_io.size / 40)
     end
 
     def self.load_tpi_family(pdb, stream_idx)

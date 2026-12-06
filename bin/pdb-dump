@@ -51,6 +51,10 @@ PDB::File.open(pdb_path) do |pdb|
     puts "TPI:      records=#{tpi.type_count} (0x#{tpi.header.type_index_begin.to_s(16)}..0x#{tpi.header.type_index_end.to_s(16)})" if tpi
     puts "IPI:      records=#{pdb.ipi_stream.type_count}" if pdb.ipi_stream
     puts "DBI:      machine=#{dbi.header.machine} modules=#{dbi.modules.size} sections=#{pdb.section_headers.size}" if dbi
+    if dbi&.debug_header && !dbi.debug_header.stream_map.empty?
+      dbg_entries = dbi.debug_header.stream_map.map { |k, sn| "#{k} (#{pdb.streams[sn]&.size.to_i} B)" }
+      puts "DebugHdr: #{dbg_entries.join(', ')}"
+    end
     puts "Globals:  GSI=#{pdb.gsi_stream.hash_records.size} PSI=#{pdb.psi_stream.addr_map.size} SymRecs=#{pdb.symbol_records.records.size}" if dbi
   end
 
