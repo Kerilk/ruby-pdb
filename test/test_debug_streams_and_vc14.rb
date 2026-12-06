@@ -326,7 +326,9 @@ class TestDebugStreamsAndVc14 < Minitest::Test
     assert_equal(-48, by_kind[:s_defrange_framepointer_rel_full_scope][0].offset)
     reg_rel = by_kind[:s_defrange_register_rel][0]
     assert_equal 1, reg_rel.flags.spilled_udt_member
+    assert reg_rel.spilled_udt_member?
     assert_equal 16, reg_rel.flags.offset_parent
+    assert_equal 16, reg_rel.offset_in_parent
     assert_equal 64, reg_rel.base_pointer_offset
 
     assert_equal [0x1001, 0x1002], by_kind[:s_callees][0].funcs
@@ -373,8 +375,9 @@ class TestDebugStreamsAndVc14 < Minitest::Test
     assert_equal 5, subs.length
     assert subs.none? { |s| s.payload.is_a?(PDB::CodeView::DebugSubsections::UnknownSubsection) }
 
-    assert_equal :s_udt, subs[0].payload.first.kind
-    assert_equal "MyTypedef".b, subs[0].payload.first.payload.name
+    assert_equal :s_udt, subs[0].payload.records.first.kind
+    assert_equal "MyTypedef".b, subs[0].payload.records.first.payload.name
+    assert_equal subs[0].payload.records.first, subs[0].payload.at_offset(0)
 
     assert_equal 0x1000, subs[1].payload.rva_base
     assert_equal 1, subs[1].payload.entries[0].flags.is_function_start
@@ -432,5 +435,7 @@ class TestDebugStreamsAndVc14 < Minitest::Test
     raw_pdb = SyntheticPDB.build_msf([nil, SyntheticPDB.build_info_stream, tpi_bytes], block_size: 512)
     pdb = PDB::File.load(raw_pdb)
     assert_equal 0, pdb.tpi_stream.type_count
+    assert_equal [], pdb.section_headers
+    assert_equal [], pdb.section_headers_orig
   end
 end

@@ -7,7 +7,7 @@ require_relative "numeric"
 module PDB
   module CodeView
     # Shared property bitfield (`CV_prop_t` in MS PDB / `ClassOptions` in LLVM).
-    TypeProperties = Class.new(LibBin::Structure::Bitfield) do |c|
+    TypeProperties = Class.new(Bitfield) do |c|
       c.type = LibBin::Structure::UInt16
       c.map = {
         packed:                1,
@@ -28,7 +28,7 @@ module PDB
     end
 
     # Qualifier flags on `LF_MODIFIER` (`CV_modifier_t` / `ModifierOptions`).
-    ModifierOptions = Class.new(LibBin::Structure::Bitfield) do |c|
+    ModifierOptions = Class.new(Bitfield) do |c|
       c.type = LibBin::Structure::UInt16
       c.map = {
         const:     1,
@@ -71,7 +71,7 @@ module PDB
     end
 
     # Function flags (`CV_funcattr_t` / `FunctionOptions`).
-    FunctionOptions = Class.new(LibBin::Structure::Bitfield) do |c|
+    FunctionOptions = Class.new(Bitfield) do |c|
       c.type = LibBin::Structure::UInt8
       c.map = {
         cxx_return_udt: 1,
@@ -107,7 +107,7 @@ module PDB
     end
 
     # Packed attributes on class/struct members and methods (`CV_fldattr_t` / `MemberAttributes`).
-    FieldAttributes = Class.new(LibBin::Structure::Bitfield) do |c|
+    FieldAttributes = Class.new(Bitfield) do |c|
       c.type = LibBin::Structure::UInt16
       c.map = {
         access:       [2, MemberAccess],
@@ -242,7 +242,7 @@ module PDB
         }
       end
 
-      PointerAttributes = Class.new(LibBin::Structure::Bitfield) do |c|
+      PointerAttributes = Class.new(Bitfield) do |c|
         c.type = LibBin::Structure::UInt32
         c.map = {
           pointer_kind: [5, PointerKind],

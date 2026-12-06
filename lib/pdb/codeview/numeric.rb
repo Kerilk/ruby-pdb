@@ -244,8 +244,8 @@ module PDB
           when :real128   then LibBin::Structure::Float128_LE.load(raw_bytes)
           when :complex32 then Complex.rect(*raw_bytes.unpack("ee"))
           when :complex64 then Complex.rect(*raw_bytes.unpack("EE"))
-          when :complex80 then LibBin::Structure::Float80_LE.load(raw_bytes, false, nil, nil, 2)
-          when :complex128 then LibBin::Structure::Float128_LE.load(raw_bytes, false, nil, nil, 2)
+          when :complex80 then Complex.rect(*LibBin::Structure::Float80_LE.load(raw_bytes, false, nil, nil, 2))
+          when :complex128 then Complex.rect(*LibBin::Structure::Float128_LE.load(raw_bytes, false, nil, nil, 2))
           when :varstring then raw_bytes.dup
           when :utf8string
             utf8_zstr.dup.force_encoding(Encoding::UTF_8)

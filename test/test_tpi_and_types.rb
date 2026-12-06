@@ -22,9 +22,9 @@ class TestTpiAndTypes < Minitest::Test
       [[0x8007, 0xC000_0000_0000_0000, 0x3FFF].pack("vQ<S<"), BigDecimal("1.5")], # Float80 1.5
       [[0x8008, 0, 0x3FFF_8000_0000_0000].pack("vQ<Q<"), BigDecimal("1.5")], # Float128 1.5
       [[0x800e, 0x8000_0000_0000_0000, 0x3FFF, 0x8000_0000_0000_0000, 0x4000].pack("vQ<S<Q<S<"),
-       [BigDecimal("1.0"), BigDecimal("2.0")]], # Complex80
+       Complex.rect(BigDecimal("1.0"), BigDecimal("2.0"))], # Complex80
       [[0x800f, 0, 0x3FFF_0000_0000_0000, 0, 0x4000_0000_0000_0000].pack("vQ<Q<Q<Q<"),
-       [BigDecimal("1.0"), BigDecimal("2.0")]] # Complex128
+       Complex.rect(BigDecimal("1.0"), BigDecimal("2.0"))] # Complex128
     ]
 
     cases.each do |raw, expected|
@@ -142,7 +142,7 @@ class TestTpiAndTypes < Minitest::Test
 
     widget = tpi[0x100C].payload
     assert widget.has_unique_name?
-    assert_equal "UWidget@@", widget.unique_name.delete_suffix("\0")
+    assert_equal "UWidget@@", widget.unique_name
     assert_equal 12, widget.byte_size.value
 
     vt = tpi[0x100D].payload
@@ -150,6 +150,6 @@ class TestTpiAndTypes < Minitest::Test
 
     fid = tpi[0x100E].payload
     assert_equal 0x1007, fid.function_type
-    assert_equal "free_func", fid.name.delete_suffix("\0")
+    assert_equal "free_func", fid.name
   end
 end

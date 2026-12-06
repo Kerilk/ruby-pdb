@@ -43,7 +43,7 @@ module PDB
         io << "/* Opaque / forward-declared types */\n" if include_comments
         opaques.each do |rec|
           p = rec.payload
-          io << "#{TAG_KEYWORDS.fetch(rec.kind, rec.kind.to_s)} #{strip_nul(p.name)};\n"
+          io << "#{TAG_KEYWORDS.fetch(rec.kind, rec.kind.to_s)} #{p.name};\n"
         end
         io << "\n"
       end
@@ -84,7 +84,7 @@ module PDB
       case rec.kind
       when :enum, :structure, :class, :union, :interface
         tag = TAG_KEYWORDS.fetch(rec.kind, rec.kind.to_s)
-        attach_declarator("#{tag} #{strip_nul(p.name)}", declarator)
+        attach_declarator("#{tag} #{p.name}", declarator)
       when :modifier
         quals = []
         quals << "const" if p.const?
@@ -126,10 +126,6 @@ module PDB
     def infer_pointer_size
       machine = pdb.dbi_stream&.header&.machine
       PTR64_MACHINES.include?(machine) ? 8 : 4
-    end
-
-    def strip_nul(str)
-      str ? str.delete_suffix("\x00".b) : ""
     end
 
     def attach_declarator(base_type, declarator)
@@ -186,7 +182,7 @@ module PDB
       return "type_0x#{ti.to_s(16)}" unless rec
 
       p = rec.payload
-      p.respond_to?(:name) ? strip_nul(p.name) : rec.kind.to_s
+      p.respond_to?(:name) ? p.name.to_s : rec.kind.to_s
     end
 
     def extract_arglist(arglist_ti)
@@ -242,7 +238,7 @@ module PDB
     def types_match_for_param?(sig_ti, sym_ti)
       return true if sig_ti == sym_ti
 
-      strip_nul(bare_type_name(sig_ti)) == strip_nul(bare_type_name(sym_ti))
+      bare_type_name(sig_ti) == bare_type_name(sym_ti)
     end
 
     def byte_size_of(ti)
@@ -278,8 +274,8 @@ module PDB
     def canonical_group_key(rec)
       kind_group = rec.kind == :enum ? :enum : :composite
       p = rec.payload
-      uname = p.has_unique_name? && p.unique_name ? strip_nul(p.unique_name) : ""
-      rname = strip_nul(p.name)
+      uname = p.has_unique_name? && p.unique_name ? p.unique_name : ""
+      rname = p.name.to_s
       if uname.empty? && (rname.empty? || ANONYMOUS_NAMES.any? { |tag| rname.end_with?(tag) })
         return [kind_group, rec.type_index]
       end
@@ -375,7 +371,7 @@ module PDB
               depth += 1
             elsif scope_closers.include?(kind)
               if depth == 1 && cur_proc
-                name = strip_nul(cur_proc.name)
+                name = cur_proc.name.to_s
                 entry = [param_list, [cur_proc.segment, cur_proc.offset]]
                 procs[[name, cur_proc.type_index]] ||= entry
                 rec = pdb.tpi_stream&.[](cur_proc.type_index)
@@ -390,11 +386,11 @@ module PDB
               case kind
               when :s_register, :s_regrel32, :s_bprel32, :s_local
                 p = sym.payload
-                param_list << [p.type_index, strip_nul(p.name)]
+                param_list << [p.type_index, p.name.to_s]
               end
             elsif kind == :s_gdata32 || kind == :s_ldata32
               p = sym.payload
-              dkey = [p.segment, p.offset, strip_nul(p.name)]
+              dkey = [p.segment, p.offset, p.name.to_s]
               data_syms[dkey] ||= { name: dkey[2], type_index: p.type_index, loc: [p.segment, p.offset] }
             end
           end
@@ -403,7 +399,7 @@ module PDB
         if pdb.symbol_records
           pdb.symbol_records.records_of_kind(:s_gdata32, :s_ldata32).each do |sym|
             p = sym.payload
-            dkey = [p.segment, p.offset, strip_nul(p.name)]
+            dkey = [p.segment, p.offset, p.name.to_s]
             data_syms[dkey] ||= { name: dkey[2], type_index: p.type_index, loc: [p.segment, p.offset] }
           end
         end
@@ -418,7 +414,7 @@ module PDB
 
     def emit_enum(io, rec, include_comments:)
       p = rec.payload
-      name = strip_nul(p.name)
+      name = p.name.to_s
       fields = p.field_list.zero? ? [] : resolver.flatten_field_list(p.field_list)
 
       comment = include_comments ? " /* #{format_type(p.underlying_type)} */" : ""
@@ -428,7 +424,7 @@ module PDB
 
         val = entry.value.value
         val_str = val.is_a?(Integer) ? format("0x%x", val) : val.to_s
-        io << "  #{strip_nul(entry.name)} = #{val_str},\n"
+        io << "  #{entry.name} = #{val_str},\n"
       end
       io << "};\n\n"
     end
@@ -451,7 +447,7 @@ module PDB
           base_vt = pdb.tpi_stream[base_p.vtable_shape]&.payload
           return nil if base_vt && base_vt.count == vtshape.count
 
-          primary_base_vt = base_vt ? [strip_nul(base_p.name), base_vt] : nil
+          primary_base_vt = base_vt ? [base_p.name.to_s, base_vt] : nil
         end
       end
 
@@ -466,12 +462,12 @@ module PDB
           next unless entry.introducing_virtual? && entry.vtable_offset
 
           idx = entry.vtable_offset / pointer_size
-          entries[idx] ||= [strip_nul(entry.name), entry]
+          entries[idx] ||= [entry.name.to_s, entry]
         when CodeView::FieldList::OverloadedMethod
           ml_rec = pdb.tpi_stream[entry.method_list]
           next unless ml_rec && ml_rec.kind == :methodlist
 
-          mname = strip_nul(entry.name)
+          mname = entry.name.to_s
           ml_rec.payload.entries.each do |me|
             next unless me.introducing_virtual? && me.vtable_offset
 
@@ -526,7 +522,7 @@ module PDB
 
     def emit_composite(io, rec, index:, include_comments:, include_methods:, include_vftables:)
       p = rec.payload
-      cls_name = strip_nul(p.name)
+      cls_name = p.name.to_s
       tag = TAG_KEYWORDS.fetch(rec.kind, rec.kind.to_s)
       fields = p.field_list.zero? ? [] : resolver.flatten_field_list(p.field_list)
 
@@ -565,7 +561,7 @@ module PDB
         next unless entry.is_a?(CodeView::FieldList::StaticDataMember)
 
         acc = include_comments ? " /* #{entry.access_level} */" : ""
-        io << "  static #{format_declarator(entry.member_type, strip_nul(entry.name))}#{acc};\n"
+        io << "  static #{format_declarator(entry.member_type, entry.name.to_s)}#{acc};\n"
       end
 
       if include_vftables && has_vfptr
@@ -587,7 +583,7 @@ module PDB
           io << "  #{decl}#{acc};#{off}\n"
         when CodeView::FieldList::NestedType, CodeView::FieldList::NestedTypeEx
           if include_comments
-            io << "  /* nested #{format_type(entry.nested_type)} #{strip_nul(entry.name)} */\n"
+            io << "  /* nested #{format_type(entry.nested_type)} #{entry.name} */\n"
           end
         end
       end
@@ -596,7 +592,7 @@ module PDB
     end
 
     def format_member_decl(entry, include_comments:)
-      mname = strip_nul(entry.name)
+      mname = entry.name.to_s
       ti = entry.member_type
       if !CodeView::SimpleType.simple?(ti) && (bf_rec = pdb.tpi_stream[ti])&.kind == :bitfield
         bf = bf_rec.payload
@@ -610,14 +606,14 @@ module PDB
     def emit_method_entry(io, cls_name, entry, index:, include_comments:)
       case entry
       when CodeView::FieldList::OneMethod
-        emit_single_method(io, cls_name, strip_nul(entry.name), entry.method_type, entry, index: index, include_comments: include_comments)
+        emit_single_method(io, cls_name, entry.name.to_s, entry.method_type, entry, index: index, include_comments: include_comments)
       when CodeView::FieldList::OverloadedMethod
         return if entry.method_list.zero?
 
         ml_rec = pdb.tpi_stream[entry.method_list]
         return unless ml_rec && ml_rec.kind == :methodlist
 
-        mname = strip_nul(entry.name)
+        mname = entry.name.to_s
         ml_rec.payload.entries.each do |me|
           emit_single_method(io, cls_name, mname, me.method_type, me, index: index, include_comments: include_comments)
         end
