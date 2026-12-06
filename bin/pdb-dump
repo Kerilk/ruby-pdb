@@ -1,0 +1,104 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "ruby-pdb"
+
+options = {
+  summary:  nil,
+  streams:  false,
+  validate: false,
+  repair:   false,
+  types:    false,
+  symbols:  false,
+  modules:  false,
+  headers:  false
+}
+
+parser = OptionParser.new do |opts|
+  opts.banner = "Usage: pdb-dump <file.pdb> [options]"
+
+  opts.on("--[no-]summary", "Show PDB overview (default on unless another output is chosen)") { |v| options[:summary] = v }
+  opts.on("--streams", "List MSF streams and byte sizes") { options[:streams] = true }
+  opts.on("--validate", "Validate TPI field lists and index offsets") { options[:validate] = true }
+  opts.on("--repair", "Detect and repair split-LF_FIELDLIST seam corruption") { options[:repair] = true }
+  opts.on("--types", "Print TPI record count breakdown") { options[:types] = true }
+  opts.on("--symbols", "Print global symbol stream breakdown") { options[:symbols] = true }
+  opts.on("--modules", "List DBI modules") { options[:modules] = true }
+  opts.on("--headers", "Emit C/C++ type headers to stdout") { options[:headers] = true }
+  opts.on("-h", "--help", "Show help") { puts opts; exit }
+end
+
+parser.parse!
+if options[:summary].nil?
+  other_selected = options.values_at(:streams, :validate, :repair, :types, :symbols, :modules, :headers).any?
+  options[:summary] = !other_selected
+end
+pdb_path = ARGV[0]
+if pdb_path.nil? || !File.file?(pdb_path)
+  warn parser.banner
+  exit 1
+end
+
+PDB::File.open(pdb_path) do |pdb|
+  if options[:summary]
+    info = pdb.info_stream
+    tpi  = pdb.tpi_stream
+    dbi  = pdb.dbi_stream
+    puts "MSF:      block_size=#{pdb.super_block.block_size} blocks=#{pdb.super_block.num_blocks} streams=#{pdb.stream_directory.num_streams}"
+    puts "Info:     version=#{info.header.version} age=#{info.header.age} guid=#{info.header.guid} named=#{info.named_streams.keys.join(', ')}" if info
+    puts "Names:    #{pdb.names.non_empty_strings.size} strings" if pdb.names
+    puts "TPI:      records=#{tpi.type_count} (0x#{tpi.header.type_index_begin.to_s(16)}..0x#{tpi.header.type_index_end.to_s(16)})" if tpi
+    puts "IPI:      records=#{pdb.ipi_stream.type_count}" if pdb.ipi_stream
+    puts "DBI:      machine=#{dbi.header.machine} modules=#{dbi.modules.size} sections=#{pdb.section_headers.size}" if dbi
+    puts "Globals:  GSI=#{pdb.gsi_stream.hash_records.size} PSI=#{pdb.psi_stream.addr_map.size} SymRecs=#{pdb.symbol_records.records.size}" if dbi
+  end
+
+  if options[:streams]
+    pdb.stream_directory.stream_sizes.each_with_index do |sz, idx|
+      size_str = sz == PDB::MSF::NIL_STREAM_SIZE ? "nil" : "#{sz} B"
+      puts format("  [%4d] %s", idx, size_str)
+    end
+  end
+
+  if options[:validate]
+    offsets_bad = pdb.tpi_stream&.verify_index_offsets || []
+    issues = pdb.resolver.validate_tpi
+    puts "Index offset mismatches: #{offsets_bad.size}"
+    puts "FieldList issues: #{issues.size}"
+    issues.each do |iss|
+      puts format("  TI=0x%08X [%d] %s %s -> 0x%08X (%s)", iss.field_list_ti, iss.entry_index, iss.entry_kind, iss.name.inspect, iss.referenced_ti, iss.reason)
+    end
+  end
+
+  if options[:repair]
+    reports = pdb.resolver.repair_split_fieldlists!
+    puts "Repaired split LF_FIELDLIST chunks: #{reports.size}"
+    reports.each do |r|
+      puts format("  TI=0x%08X owner=%s methods_shifted=%d recovered=%s=>0x%08X (mod %s) remaining_issues=%d",
+                  r.field_list_ti, r.owner_name.inspect, r.shifted_entries, r.recovered_first_name.inspect,
+                  r.recovered_first_ti, r.recovered_from_module.inspect, r.remaining_issues.size)
+    end
+  end
+
+  if options[:types] && pdb.tpi_stream
+    counts = pdb.tpi_stream.records.group_by(&:kind).transform_values(&:size).sort_by { |_, c| -c }
+    counts.each { |k, c| puts format("  %-18s %d", k, c) }
+  end
+
+  if options[:symbols] && pdb.symbol_records
+    counts = pdb.symbol_records.records.group_by(&:kind).transform_values(&:size).sort_by { |_, c| -c }
+    counts.each { |k, c| puts format("  %-18s %d", k, c) }
+  end
+
+  if options[:modules] && pdb.dbi_stream
+    pdb.dbi_stream.modules.each_with_index do |m, idx|
+      puts format("  [%4d] sn=%-5d syms=%-7d c13=%-7d %s", idx, m.stream_index, m.symbol_byte_size, m.c13_lines_byte_size, m.module_name.delete_suffix("\0"))
+    end
+  end
+
+  if options[:headers]
+    pdb.resolver.repair_split_fieldlists!
+    puts PDB::HeaderEmitter.new(pdb).emit
+  end
+end
