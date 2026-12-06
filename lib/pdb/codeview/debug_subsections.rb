@@ -25,6 +25,25 @@ module PDB
         }
       end
 
+      # `DEBUG_S_SYMBOLS` (0x00F1) embedded symbol records subsection.
+      class SymbolsSubsection
+        attr_reader :records
+
+        def self.load(input)
+          new(CodeView::SymbolParser.parse_stream(input, skip_signature: false))
+        end
+
+        def initialize(records)
+          @records = records
+          @by_offset = nil
+        end
+
+        def at_offset(byte_offset)
+          @by_offset ||= @records.each_with_object({}) { |r, h| h[r.stream_offset] = r }
+          @by_offset[byte_offset]
+        end
+      end
+
       # `DEBUG_S_LINES` (0x00F2) fragment header.
       class LineFragmentHeader < Structure
         uint32 :reloc_offset
@@ -46,7 +65,7 @@ module PDB
 
       # Single PC-offset to line-number entry (`CV_Line_t`).
       class LineNumberEntry < Structure
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt32
           c.map = {
             start_line:     24,
@@ -244,7 +263,7 @@ module PDB
 
         def payload
           @payload ||= case @kind
-                       when :symbols             then CodeView::SymbolParser.parse_stream(@raw_data, skip_signature: false)
+                       when :symbols             then SymbolsSubsection.load(@raw_data)
                        when :lines               then LinesSubsection.load(@raw_data)
                        when :string_table        then StringTableSubsection.load(@raw_data)
                        when :file_checksums      then FileChecksumsSubsection.load(@raw_data)

@@ -61,11 +61,11 @@ module PDB
 
       index = full_definition_index
       if payload.respond_to?(:has_unique_name?) && payload.has_unique_name? && payload.unique_name
-        match = index[:by_unique][[rec.kind, strip_nul(payload.unique_name)]]
+        match = index[:by_unique][[rec.kind, payload.unique_name]]
         return match if match
       end
 
-      index[:by_name][[rec.kind, strip_nul(payload.name)]] || rec
+      index[:by_name][[rec.kind, payload.name.to_s]] || rec
     end
 
     # Walks an `LF_FIELDLIST` chain via `LF_INDEX` continuations and returns all
@@ -326,10 +326,6 @@ module PDB
       offset
     end
 
-    def strip_nul(str)
-      str ? str.delete_suffix("\x00".b) : "".b
-    end
-
     def full_definition_index
       @full_def_cache ||= begin
         by_unique = {}
@@ -341,9 +337,9 @@ module PDB
           next if p.forward_ref?
 
           if p.has_unique_name? && p.unique_name
-            by_unique[[rec.kind, strip_nul(p.unique_name)]] ||= rec
+            by_unique[[rec.kind, p.unique_name]] ||= rec
           end
-          by_name[[rec.kind, strip_nul(p.name)]] ||= rec
+          by_name[[rec.kind, p.name.to_s]] ||= rec
         end
         { by_unique: by_unique, by_name: by_name }
       end
@@ -370,7 +366,7 @@ module PDB
         if target.nil? || target.kind != :methodlist
           return FieldListIssue.new(
             field_list_ti: fl_ti, entry_index: idx, entry_kind: :method,
-            name: strip_nul(entry.name), referenced_ti: entry.method_list,
+            name: entry.name.to_s, referenced_ti: entry.method_list,
             actual_kind: target&.kind, reason: "LF_METHOD must point to LF_METHODLIST"
           )
         end
@@ -379,7 +375,7 @@ module PDB
         if target.nil? || !%i[mfunction procedure].include?(target.kind)
           return FieldListIssue.new(
             field_list_ti: fl_ti, entry_index: idx, entry_kind: :one_method,
-            name: strip_nul(entry.name), referenced_ti: entry.method_type,
+            name: entry.name.to_s, referenced_ti: entry.method_type,
             actual_kind: target&.kind, reason: "LF_ONEMETHOD must point to LF_MFUNCTION or LF_PROCEDURE"
           )
         end
@@ -398,7 +394,7 @@ module PDB
           if target.nil? || NON_VALUE_TYPE_KINDS.include?(target.kind)
             return FieldListIssue.new(
               field_list_ti: fl_ti, entry_index: idx, entry_kind: :member,
-              name: strip_nul(entry.name), referenced_ti: entry.member_type,
+              name: entry.name.to_s, referenced_ti: entry.member_type,
               actual_kind: target&.kind, reason: "Member type cannot be internal record or missing"
             )
           end
@@ -485,9 +481,9 @@ module PDB
         k -= 1
       end
 
-      owner_name = owner_rec ? strip_nul(owner_rec.payload.name) : nil
+      owner_name = owner_rec ? owner_rec.payload.name.to_s : nil
       first_entry = methods[0]
-      first_name = strip_nul(first_entry.name)
+      first_name = first_entry.name.to_s
       recovered_ti = 0
       recovered_mod = nil
 
@@ -526,7 +522,7 @@ module PDB
 
         mod.procedures.each do |sym|
           p = sym.payload
-          next unless strip_nul(p.name) == qualified
+          next unless p.name == qualified
 
           found_tis << p.type_index
           found_mod ||= mod_idx

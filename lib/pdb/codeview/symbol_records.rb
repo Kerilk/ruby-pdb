@@ -71,7 +71,7 @@ module PDB
 
       # `S_FRAMEPROC` (0x1012) (`FRAMEPROCSYM`).
       class FrameProc < Structure
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt32
           c.map = {
             has_alloca:            1,
@@ -195,7 +195,7 @@ module PDB
 
       # `S_PUB32` (0x110E) (`PUBSYM32`).
       class Public32 < Structure
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt32
           c.map = {
             code:     1,
@@ -217,7 +217,7 @@ module PDB
 
       # `S_LPROC32` (0x110F), `S_GPROC32` (0x1110), `S_LPROC32_ID` (0x1146), `S_GPROC32_ID` (0x1147) (`PROCSYM32`).
       class Proc32 < Structure
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt8
           c.map = {
             no_frame_ptr:    1,
@@ -274,7 +274,7 @@ module PDB
       class Compile2 < Structure
         include EnvPairsParser
 
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt32
           c.map = {
             source_language:    8,
@@ -308,7 +308,7 @@ module PDB
 
       # `S_COMPILE3` (0x113C) (`COMPILESYM3`).
       class Compile3 < Structure
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt32
           c.map = {
             source_language:    8,
@@ -407,7 +407,7 @@ module PDB
 
       # `S_EXPORT` (0x1138) (`EXPORTSYM`).
       class Export < Structure
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt16
           c.map = {
             constant:  1,
@@ -457,7 +457,7 @@ module PDB
       end
 
       # Range attributes (`CV_RANGEATTR`, 2 bytes).
-      RangeAttr = Class.new(LibBin::Structure::Bitfield) do |c|
+      RangeAttr = Class.new(Bitfield) do |c|
         c.type = LibBin::Structure::UInt16
         c.map = {
           maybe:   1,
@@ -497,7 +497,7 @@ module PDB
 
       # `S_DEFRANGE_SUBFIELD_REGISTER` (0x1143) (`DEFRANGESYMSUBFIELDREGISTER`).
       class DefRangeSubfieldRegister < Structure
-        ParentOffset = Class.new(LibBin::Structure::Bitfield) do |c|
+        ParentOffset = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt32
           c.map = {
             offset:  12,
@@ -523,7 +523,7 @@ module PDB
 
       # `S_DEFRANGE_REGISTER_REL` (0x1145) (`DEFRANGESYMREGISTERREL`).
       class DefRangeRegisterRel < Structure
-        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+        Flags = Class.new(Bitfield) do |c|
           c.type = LibBin::Structure::UInt16
           c.map = {
             spilled_udt_member: 1,
@@ -537,6 +537,14 @@ module PDB
         int32  :base_pointer_offset
         field  :range, LocalVarAddrRange
         field  :gaps, LocalVarAddrGap, count: :eof
+
+        def offset_in_parent
+          flags.offset_parent
+        end
+
+        def spilled_udt_member?
+          flags.spilled_udt_member == 1
+        end
       end
 
       # Decoded CodeView binary annotation instruction inside `S_INLINESITE` / `S_INLINESITE2`.

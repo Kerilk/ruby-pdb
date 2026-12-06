@@ -97,7 +97,7 @@ PDB::File.open(pdb_path) do |pdb|
 
   if options[:modules] && pdb.dbi_stream
     pdb.dbi_stream.modules.each_with_index do |m, idx|
-      puts format("  [%4d] sn=%-5d syms=%-7d c13=%-7d %s", idx, m.stream_index, m.symbol_byte_size, m.c13_lines_byte_size, m.module_name.delete_suffix("\0"))
+      puts format("  [%4d] sn=%-5d syms=%-7d c13=%-7d %s", idx, m.stream_index, m.symbol_byte_size, m.c13_lines_byte_size, m.module_name)
     end
   end
 

@@ -17,7 +17,8 @@ module PDB
     endian :little
   end
 
-  Enum = LibBin::Structure::Enum
+  Enum     = LibBin::Structure::Enum
+  Bitfield = LibBin::Structure::Bitfield
 
   # 128-bit UUID / GUID stored in mixed-endian Microsoft format (UUID).
   class GUID < Structure
@@ -268,7 +269,7 @@ module PDB
   end
 
   # PE section header flags (`IMAGE_SCN_*`).
-  ImageCharacteristics = Class.new(LibBin::Structure::Bitfield) do |c|
+  ImageCharacteristics = Class.new(Bitfield) do |c|
     c.type = LibBin::Structure::UInt32
     c.map = {
       reserved1:              3,

@@ -51,7 +51,7 @@ module PDB
       }
     end
 
-    Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+    Flags = Class.new(Bitfield) do |c|
       c.type = LibBin::Structure::UInt16
       c.map = {
         prolog_size: 8,
@@ -77,7 +77,7 @@ module PDB
 
   # Extended frame/unwind record (`FRAMEDATA`, 32 bytes) used in `:new_fpo` and C13 `DEBUG_S_FRAMEDATA`.
   class FrameData < Structure
-    Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+    Flags = Class.new(Bitfield) do |c|
       c.type = LibBin::Structure::UInt32
       c.map = {
         has_seh:           1,
@@ -156,5 +156,10 @@ module PDB
   # DBI `:token_rid_map` optional debug stream mapping .NET metadata tokens to RIDs.
   class TokenRidMapStream < Structure
     uint32 :rids, count: :eof
+  end
+
+  # DBI `:section_header` / `:section_header_orig` stream (`IMAGE_SECTION_HEADER[]`).
+  class SectionHeadersStream < Structure
+    field :entries, ImageSectionHeader, count: :eof
   end
 end

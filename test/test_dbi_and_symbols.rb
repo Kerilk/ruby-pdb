@@ -137,7 +137,7 @@ class TestDbiAndSymbols < Minitest::Test
     assert_equal :amd64, dbi.header.machine
     assert_equal 9, dbi.header.pdb_dll_major
     assert_equal 1, dbi.modules.length
-    assert_equal "mod0.obj", dbi.modules[0].module_name.delete_suffix("\0")
+    assert_equal "mod0.obj", dbi.modules[0].module_name
     assert_equal ["src/widget.cpp"], dbi.file_info.module_file_map[0]
     assert_equal ["extra_ec.h"], dbi.ec_info.non_empty_strings
     assert_equal [".text"], pdb.section_headers.map(&:name)
@@ -150,14 +150,14 @@ class TestDbiAndSymbols < Minitest::Test
 
     pub = pdb.symbol_records.at_offset(pdb.psi_stream.addr_map[0])
     assert_equal :s_pub32, pub.kind
-    assert_equal "public_func", pub.payload.name.delete_suffix("\0")
+    assert_equal "public_func", pub.payload.name
 
     # Module symbols + S_PROCREF lookup
     ref = pdb.symbol_records.proc_refs.first.payload
     mod0 = pdb.module_stream(ref.zero_based_module_index)
     target = mod0.symbol_at_offset(ref.symbol_offset)
     assert_equal :s_gproc32, target.kind
-    assert_equal "widget_fn", target.payload.name.delete_suffix("\0")
+    assert_equal "widget_fn", target.payload.name
 
     comp = mod0.symbols.find { |s| s.kind == :s_compile2 }.payload
     assert_equal :amd64, comp.machine
@@ -168,7 +168,7 @@ class TestDbiAndSymbols < Minitest::Test
     assert_equal 0x1020, res.segment_offset_to_rva(1, 0x0020)
 
     hit = res.find_procedure_at_rva(0x1025)
-    assert_equal "widget_fn", hit[:symbol].payload.name.delete_suffix("\0")
+    assert_equal "widget_fn", hit[:symbol].payload.name
 
     lines = res.lines_for_module(0)
     assert_equal 2, lines.length

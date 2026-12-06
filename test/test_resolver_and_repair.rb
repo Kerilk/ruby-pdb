@@ -111,7 +111,7 @@ class TestResolverAndRepair < Minitest::Test
 
     # Verify repaired field types via flatten_field_list
     flat = res.flatten_field_list(0x1006)
-    by_name = flat.each_with_object({}) { |e, h| h[e.name.delete_suffix("\0")] = e }
+    by_name = flat.each_with_object({}) { |e, h| h[e.name] = e }
     assert_equal 0x0074, by_name["id"].member_type
     assert_equal 0x0075, by_name["count"].member_type
     assert_equal 0x1005, by_name["LocalStatus"].nested_type

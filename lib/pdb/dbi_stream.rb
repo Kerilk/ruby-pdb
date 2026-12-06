@@ -11,7 +11,7 @@ module PDB
     SC_VERSION_2 = 0xEFFE0000 + 20140516
 
     class Header < Structure
-      Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+      Flags = Class.new(Bitfield) do |c|
         c.type = LibBin::Structure::UInt16
         c.map = {
           incremental_link: 1, # fIncLink
@@ -81,7 +81,7 @@ module PDB
 
     # Per-module metadata entry (`MODI` / `ModInfoHeader`).
     class ModuleInfo < Structure
-      Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+      Flags = Class.new(Bitfield) do |c|
         c.type = LibBin::Structure::UInt16
         c.map = {
           written:             1, # fWritten
@@ -110,7 +110,7 @@ module PDB
       end
     end
 
-    SegmentMapDescriptorFlags = Class.new(LibBin::Structure::Bitfield) do |c|
+    SegmentMapDescriptorFlags = Class.new(Bitfield) do |c|
       c.type = LibBin::Structure::UInt16
       c.map = {
         read:                1,
