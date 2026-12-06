@@ -100,23 +100,27 @@ module PDB
       end
     end
 
+    # Translates an original (pre-OMAP) RVA to a final post-OMAP image RVA using `:omap_from_src`.
+    def omap_from_src(rva)
+      omap = pdb.omap_from_src
+      omap && !omap.empty? ? omap.translate(rva) : rva
+    end
+
+    # Translates a post-OMAP image RVA back to its original pre-OMAP RVA using `:omap_to_src`.
+    def omap_to_src(rva)
+      omap = pdb.omap_to_src
+      omap && !omap.empty? ? omap.translate(rva) : rva
+    end
+
     # Maps a 1-based COFF section `segment` and section-relative `offset` to an RVA.
-    def segment_offset_to_rva(segment, offset)
+    # When `omap: true` (default) and `:omap_from_src` is present, remaps via OMAP.
+    def segment_offset_to_rva(segment, offset, omap: true)
       return nil if segment.nil? || segment <= 0
 
-      sections = pdb.section_headers
-      if sections && !sections.empty?
-        sect = sections[segment - 1]
-        return sect.virtual_address + offset if sect
-      end
+      raw_rva = raw_segment_offset_to_rva(segment, offset)
+      return nil unless raw_rva
 
-      seg_map = pdb.dbi_stream&.segment_map
-      return nil unless seg_map
-
-      desc = seg_map.descriptors[segment - 1]
-      return nil unless desc && desc.flags.is_group.zero?
-
-      offset
+      omap ? omap_from_src(raw_rva) : raw_rva
     end
 
     # Finds matching public symbol (`S_PUB32`) for a given `(segment, offset)`.
@@ -130,19 +134,29 @@ module PDB
       end
     end
 
-    # Finds the module `Proc32` symbol matching `rva` (containing `rva` within `[start, start + code_size)`).
+    # Finds the module `Proc32` symbol matching `rva` (translating through `:omap_to_src` if present).
     def find_procedure_at_rva(rva)
+      has_omap = pdb.omap_to_src && !pdb.omap_to_src.empty?
+      search_rva = has_omap ? pdb.omap_to_src.translate(rva) : rva
+      return nil if search_rva.nil?
+
       pdb.load_all_modules!
       pdb.module_streams.each_with_index do |mod, mod_idx|
         next unless mod
 
         mod.procedures.each do |sym|
           p = sym.payload
-          start_rva = segment_offset_to_rva(p.segment, p.offset)
-          next unless start_rva
+          orig_rva = segment_offset_to_rva(p.segment, p.offset, omap: false)
+          next unless orig_rva
 
-          if rva >= start_rva && rva < start_rva + p.code_size
-            return { module_index: mod_idx, module: mod.module_info, symbol: sym, start_rva: start_rva }
+          if search_rva >= orig_rva && search_rva < orig_rva + p.code_size
+            return {
+              module_index: mod_idx,
+              module:       mod.module_info,
+              symbol:       sym,
+              start_rva:    has_omap ? omap_from_src(orig_rva) : orig_rva,
+              original_rva: orig_rva
+            }
           end
         end
       end
@@ -156,19 +170,25 @@ module PDB
 
       names = pdb.names
       checksums = mod.file_checksums
+      has_omap = pdb.omap_from_src && !pdb.omap_from_src.empty?
       rows = []
       mod.line_fragments.each do |frag|
-        frag_rva = segment_offset_to_rva(frag.header.reloc_segment, frag.header.reloc_offset)
+        frag_rva = segment_offset_to_rva(frag.header.reloc_segment, frag.header.reloc_offset, omap: false)
         frag.blocks.each do |blk|
           chk = checksums&.at_offset(blk.header.file_checksum_offset)
           file = chk && names ? names.string_at(chk.file_name_offset) : nil
           blk.lines.each_with_index do |ln, i|
             col = blk.columns&.[](i)
+            line_rva = if has_omap
+                         segment_offset_to_rva(frag.header.reloc_segment, frag.header.reloc_offset + ln.offset, omap: true)
+                       elsif frag_rva
+                         frag_rva + ln.offset
+                       end
             rows << {
               file:         file,
               segment:      frag.header.reloc_segment,
               offset:       frag.header.reloc_offset + ln.offset,
-              rva:          frag_rva ? frag_rva + ln.offset : nil,
+              rva:          line_rva,
               line:         ln.start_line,
               end_line:     ln.end_line,
               statement:    ln.statement?,
@@ -178,6 +198,57 @@ module PDB
           end
         end
       end
+      rows
+    end
+
+    # Decodes inlined call-site line entries from `S_INLINESITE` / `S_INLINESITE2`
+    # and `DEBUG_S_INLINEELINES` for module `mod_index`.
+    def inline_lines_for_module(mod_index)
+      mod = pdb.module_stream(mod_index)
+      return [] unless mod
+
+      names = pdb.names
+      rows = []
+      scope_stack = []
+
+      mod.symbols.each do |sym|
+        case sym.kind
+        when :s_lproc32, :s_gproc32, :s_lproc32_id, :s_gproc32_id
+          scope_stack.push({ kind: :proc, payload: sym.payload })
+        when :s_block32, :s_thunk32
+          scope_stack.push({ kind: :scope })
+        when :s_inlinesite, :s_inlinesite2
+          proc_payload = scope_stack.reverse_each.find { |s| s[:kind] == :proc }&.[](:payload)
+          if proc_payload
+            site = sym.payload
+            inl = mod.find_inlinee_line(site.inlinee_id)
+            site.line_entries(
+              parent_code_offset: 0,
+              file_id:            inl&.file_id,
+              start_line:         inl&.source_line_num || 0
+            ).each do |entry|
+              sec_offset = proc_payload.offset + entry[:offset]
+              rows << {
+                inlinee_id:   site.inlinee_id,
+                file:         mod.source_file_for_checksum(entry[:file_id], names),
+                segment:      proc_payload.segment,
+                offset:       sec_offset,
+                length:       entry[:length],
+                rva:          segment_offset_to_rva(proc_payload.segment, sec_offset),
+                line:         entry[:line],
+                end_line:     entry[:end_line],
+                statement:    entry[:statement],
+                start_column: entry[:start_column],
+                end_column:   entry[:end_column]
+              }
+            end
+          end
+          scope_stack.push({ kind: :inlinesite })
+        when :s_end, :s_inlinesite_end
+          scope_stack.pop
+        end
+      end
+
       rows
     end
 
@@ -237,6 +308,23 @@ module PDB
     end
 
     private
+
+    def raw_segment_offset_to_rva(segment, offset)
+      orig_sections = pdb.section_headers_orig
+      sections = (orig_sections && !orig_sections.empty?) ? orig_sections : pdb.section_headers
+      if sections && !sections.empty?
+        sect = sections[segment - 1]
+        return sect.virtual_address + offset if sect
+      end
+
+      seg_map = pdb.dbi_stream&.segment_map
+      return nil unless seg_map
+
+      desc = seg_map.descriptors[segment - 1]
+      return nil unless desc && desc.flags.is_group.zero?
+
+      offset
+    end
 
     def strip_nul(str)
       str ? str.delete_suffix("\x00".b) : "".b

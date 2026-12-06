@@ -166,6 +166,22 @@ module PDB
       @file_checksums ||= @c13_subsections.find { |s| s.kind == :file_checksums }&.payload
     end
 
+    def inlinee_lines
+      @c13_subsections.select { |s| s.kind == :inlinee_lines }.map(&:payload)
+    end
+
+    def find_inlinee_line(inlinee_id)
+      inlinee_lines.each do |sub|
+        entry = sub.at_inlinee(inlinee_id)
+        return entry if entry
+      end
+      nil
+    end
+
+    def inline_sites
+      @symbols.select { |r| %i[s_inlinesite s_inlinesite2].include?(r.kind) }
+    end
+
     # Resolves a `file_checksum_offset` from a C13 line block to its filename in `names_stream`.
     def source_file_for_checksum(checksum_offset, names_stream)
       return nil unless file_checksums && names_stream

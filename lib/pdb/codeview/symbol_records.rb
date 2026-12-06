@@ -27,6 +27,8 @@ module PDB
         s_lproc32:        0x110f,
         s_gproc32:        0x1110,
         s_regrel32:       0x1111,
+        s_lthread32:      0x1112,
+        s_gthread32:      0x1113,
         s_compile2:       0x1116,
         s_unamespace:     0x1124,
         s_procref:        0x1125,
@@ -35,16 +37,30 @@ module PDB
         s_trampoline:     0x112c,
         s_section:        0x1136,
         s_coffgroup:      0x1137,
+        s_export:         0x1138,
         s_callsiteinfo:   0x1139,
+        s_framecookie:    0x113a,
         s_compile3:       0x113c,
         s_envblock:       0x113d,
         s_local:          0x113e,
+        s_defrange:       0x113f,
+        s_defrange_subfield: 0x1140,
+        s_defrange_register: 0x1141,
+        s_defrange_framepointer_rel: 0x1142,
+        s_defrange_subfield_register: 0x1143,
+        s_defrange_framepointer_rel_full_scope: 0x1144,
+        s_defrange_register_rel: 0x1145,
         s_lproc32_id:     0x1146,
         s_gproc32_id:     0x1147,
         s_buildinfo:      0x114c,
         s_inlinesite:     0x114d,
         s_inlinesite_end: 0x114e,
-        s_filestatic:     0x1153
+        s_filestatic:     0x1153,
+        s_callees:        0x115a,
+        s_callers:        0x115b,
+        s_inlinesite2:    0x115d,
+        s_heapallocsite:  0x115e,
+        s_inlinees:       0x1168
       }
     end
 
@@ -389,6 +405,321 @@ module PDB
         uint32 :type_index
       end
 
+      # `S_EXPORT` (0x1138) (`EXPORTSYM`).
+      class Export < Structure
+        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+          c.type = LibBin::Structure::UInt16
+          c.map = {
+            constant:  1,
+            data:      1,
+            private:   1,
+            no_name:   1,
+            ordinal:   1,
+            forwarder: 1,
+            reserved: 10
+          }
+        end
+
+        uint16  :ordinal
+        field   :flags, Flags
+        zstring :name
+      end
+
+      # `S_FRAMECOOKIE` (0x113A) (`FRAMECOOKIESYM`).
+      class FrameCookie < Structure
+        CookieType = Class.new(Enum) do |c|
+          c.type = LibBin::Structure::UInt8
+          c.map = {
+            copy:    0,
+            xor_sp:  1,
+            xor_bp:  2,
+            xor_r13: 3
+          }
+        end
+
+        int32  :offset
+        uint16 :register
+        field  :cookie_type, CookieType
+        uint8  :flags
+      end
+
+      # Shared address range descriptor (`CV_LVAR_ADDR_RANGE`, 8 bytes).
+      class LocalVarAddrRange < Structure
+        uint32 :offset_start
+        uint16 :section_start
+        uint16 :length
+      end
+
+      # Gap within a variable's live range (`CV_LVAR_ADDR_GAP`, 4 bytes).
+      class LocalVarAddrGap < Structure
+        uint16 :gap_start_offset
+        uint16 :range
+      end
+
+      # Range attributes (`CV_RANGEATTR`, 2 bytes).
+      RangeAttr = Class.new(LibBin::Structure::Bitfield) do |c|
+        c.type = LibBin::Structure::UInt16
+        c.map = {
+          maybe:   1,
+          padding: 15
+        }
+      end
+
+      # `S_DEFRANGE` (0x113F) (`DEFRANGESYM`).
+      class DefRange < Structure
+        uint32 :program
+        field  :range, LocalVarAddrRange
+        field  :gaps, LocalVarAddrGap, count: :eof
+      end
+
+      # `S_DEFRANGE_SUBFIELD` (0x1140) (`DEFRANGESYMSUBFIELD`).
+      class DefRangeSubfield < Structure
+        uint32 :program
+        uint32 :offset_in_parent
+        field  :range, LocalVarAddrRange
+        field  :gaps, LocalVarAddrGap, count: :eof
+      end
+
+      # `S_DEFRANGE_REGISTER` (0x1141) (`DEFRANGESYMREGISTER`).
+      class DefRangeRegister < Structure
+        uint16 :register
+        field  :attr, RangeAttr
+        field  :range, LocalVarAddrRange
+        field  :gaps, LocalVarAddrGap, count: :eof
+      end
+
+      # `S_DEFRANGE_FRAMEPOINTER_REL` (0x1142) (`DEFRANGESYMFRAMEPOINTERREL`).
+      class DefRangeFramePointerRel < Structure
+        int32 :offset
+        field :range, LocalVarAddrRange
+        field :gaps, LocalVarAddrGap, count: :eof
+      end
+
+      # `S_DEFRANGE_SUBFIELD_REGISTER` (0x1143) (`DEFRANGESYMSUBFIELDREGISTER`).
+      class DefRangeSubfieldRegister < Structure
+        ParentOffset = Class.new(LibBin::Structure::Bitfield) do |c|
+          c.type = LibBin::Structure::UInt32
+          c.map = {
+            offset:  12,
+            padding: 20
+          }
+        end
+
+        uint16 :register
+        field  :attr, RangeAttr
+        field  :parent_offset, ParentOffset
+        field  :range, LocalVarAddrRange
+        field  :gaps, LocalVarAddrGap, count: :eof
+
+        def offset_in_parent
+          parent_offset.offset
+        end
+      end
+
+      # `S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE` (0x1144) (`DEFRANGESYMFRAMEPOINTERREL_FULL_SCOPE`).
+      class DefRangeFramePointerRelFullScope < Structure
+        int32 :offset
+      end
+
+      # `S_DEFRANGE_REGISTER_REL` (0x1145) (`DEFRANGESYMREGISTERREL`).
+      class DefRangeRegisterRel < Structure
+        Flags = Class.new(LibBin::Structure::Bitfield) do |c|
+          c.type = LibBin::Structure::UInt16
+          c.map = {
+            spilled_udt_member: 1,
+            padding:            3,
+            offset_parent:     12
+          }
+        end
+
+        uint16 :base_register
+        field  :flags, Flags
+        int32  :base_pointer_offset
+        field  :range, LocalVarAddrRange
+        field  :gaps, LocalVarAddrGap, count: :eof
+      end
+
+      # Decoded CodeView binary annotation instruction inside `S_INLINESITE` / `S_INLINESITE2`.
+      BinaryAnnotation = Struct.new(:opcode, :u1, :u2, :s1, keyword_init: true)
+
+      # Decoder for CodeView compressed bytecode annotations on inline sites.
+      module InlineSiteAnnotations
+        OPCODE_MAP = {
+          0  => :eof,
+          1  => :code_offset,
+          2  => :change_code_offset_base,
+          3  => :change_code_offset,
+          4  => :change_code_length,
+          5  => :change_file,
+          6  => :change_line_offset,
+          7  => :change_line_end_delta,
+          8  => :change_range_kind,
+          9  => :change_column_start,
+          10 => :change_column_end_delta,
+          11 => :change_code_offset_and_line_offset,
+          12 => :change_code_length_and_code_offset,
+          13 => :change_column_end
+        }.freeze
+
+        # Decodes `binary_annotations` into a sequence of {BinaryAnnotation} instructions.
+        def annotations
+          @annotations ||= begin
+            data = binary_annotations || "".b
+            list = []
+            pos = 0
+            while pos < data.bytesize
+              op_num, pos = InlineSiteAnnotations.decode_uint(data, pos)
+              break if op_num.nil? || op_num.zero?
+
+              opcode = OPCODE_MAP[op_num] || op_num
+              case opcode
+              when :change_line_offset, :change_column_end_delta
+                u1, pos = InlineSiteAnnotations.decode_uint(data, pos)
+                break if u1.nil?
+
+                list << BinaryAnnotation.new(opcode: opcode, s1: InlineSiteAnnotations.decode_signed(u1))
+              when :change_code_offset_and_line_offset
+                raw, pos = InlineSiteAnnotations.decode_uint(data, pos)
+                break if raw.nil?
+
+                list << BinaryAnnotation.new(
+                  opcode: opcode,
+                  u1:     raw & 0x0F,
+                  s1:     InlineSiteAnnotations.decode_signed(raw >> 4)
+                )
+              when :change_code_length_and_code_offset
+                u1, pos = InlineSiteAnnotations.decode_uint(data, pos)
+                u2, pos = InlineSiteAnnotations.decode_uint(data, pos)
+                break if u1.nil? || u2.nil?
+
+                list << BinaryAnnotation.new(opcode: opcode, u1: u1, u2: u2)
+              else
+                u1, pos = InlineSiteAnnotations.decode_uint(data, pos)
+                break if u1.nil?
+
+                list << BinaryAnnotation.new(opcode: opcode, u1: u1)
+              end
+            end
+            list
+          end
+        end
+
+        # Executes the annotation state machine to produce concrete line-mapping entries.
+        def line_entries(parent_code_offset: 0, file_id: nil, start_line: 0)
+          code_offset_base = 0
+          code_offset = 0
+          cur_file = file_id
+          cur_line = start_line
+          line_end_delta = 1
+          range_kind = 1
+          col_start = nil
+          col_end = nil
+          entries = []
+
+          emit = lambda do |len|
+            abs_off = parent_code_offset + code_offset_base + code_offset
+            prev = entries.last
+            prev[:length] = abs_off - prev[:offset] if prev && prev[:length].nil?
+            entries << {
+              offset:       abs_off,
+              length:       len,
+              file_id:      cur_file,
+              line:         cur_line,
+              end_line:     cur_line + line_end_delta,
+              statement:    range_kind == 1,
+              start_column: col_start,
+              end_column:   col_end
+            }
+          end
+
+          annotations.each do |ann|
+            case ann.opcode
+            when :code_offset
+              code_offset = ann.u1
+              emit.call(nil)
+            when :change_code_offset_base
+              code_offset_base = ann.u1
+            when :change_code_offset
+              code_offset += ann.u1
+              emit.call(nil)
+            when :change_code_length
+              entries.last[:length] = ann.u1 if entries.last
+            when :change_file
+              cur_file = ann.u1
+            when :change_line_offset
+              cur_line += ann.s1
+            when :change_line_end_delta
+              line_end_delta = ann.u1
+            when :change_range_kind
+              range_kind = ann.u1
+            when :change_column_start
+              col_start = ann.u1
+            when :change_column_end_delta
+              col_end = (col_end || col_start || 0) + ann.s1
+            when :change_column_end
+              col_end = ann.u1
+            when :change_code_offset_and_line_offset
+              code_offset += ann.u1
+              cur_line += ann.s1
+              emit.call(nil)
+            when :change_code_length_and_code_offset
+              code_offset += ann.u2
+              emit.call(ann.u1)
+            end
+          end
+
+          entries
+        end
+
+        def self.decode_uint(data, pos)
+          return [nil, pos] if pos >= data.bytesize
+
+          b0 = data.getbyte(pos)
+          if (b0 & 0x80).zero?
+            [b0, pos + 1]
+          elsif (b0 & 0xC0) == 0x80
+            return [nil, pos] if pos + 2 > data.bytesize
+
+            [((b0 & 0x3F) << 8) | data.getbyte(pos + 1), pos + 2]
+          elsif (b0 & 0xE0) == 0xC0
+            return [nil, pos] if pos + 4 > data.bytesize
+
+            val = ((b0 & 0x1F) << 24) |
+                  (data.getbyte(pos + 1) << 16) |
+                  (data.getbyte(pos + 2) << 8) |
+                  data.getbyte(pos + 3)
+            [val, pos + 4]
+          else
+            [nil, pos]
+          end
+        end
+
+        def self.decode_signed(u)
+          (u & 1) == 1 ? -(u >> 1) : (u >> 1)
+        end
+      end
+
+      # `S_CALLEES` (0x115A) / `S_CALLERS` (0x115B) (`FUNCTIONLIST`).
+      class FunctionList < Structure
+        uint32 :count
+        uint32 :funcs, length: :count
+        uint32 :invocations, count: :eof
+      end
+
+      # `S_HEAPALLOCSITE` (0x115E) (`HEAPALLOCSITE`).
+      class HeapAllocSite < Structure
+        uint32 :call_site_offset
+        uint16 :call_site_section
+        uint16 :call_instruction_size
+        uint32 :type_index
+      end
+
+      # `S_INLINEES` (0x1168) (`INLINEESYM`).
+      class Inlinees < Structure
+        uint32 :count
+        uint32 :funcs, length: :count
+      end
+
       # `S_LOCAL` (0x113E) (`LOCALSYM`).
       class Local < Structure
         uint32  :type_index
@@ -403,9 +734,22 @@ module PDB
 
       # `S_INLINESITE` (0x114D) (`INLINESITESYM`).
       class InlineSite < Structure
+        include InlineSiteAnnotations
+
         uint32 :parent_offset
         uint32 :end_offset
         uint32 :inlinee_id
+        string :binary_annotations, :eof
+      end
+
+      # `S_INLINESITE2` (0x115D) (`INLINESITESYM2`).
+      class InlineSite2 < Structure
+        include InlineSiteAnnotations
+
+        uint32 :parent_offset
+        uint32 :end_offset
+        uint32 :inlinee_id
+        uint32 :invocations
         string :binary_annotations, :eof
       end
 
@@ -446,6 +790,8 @@ module PDB
       s_lproc32_id:     SymbolPayloads::Proc32,
       s_gproc32_id:     SymbolPayloads::Proc32,
       s_regrel32:       SymbolPayloads::RegRel32,
+      s_lthread32:      SymbolPayloads::Data32,
+      s_gthread32:      SymbolPayloads::Data32,
       s_compile2:       SymbolPayloads::Compile2,
       s_unamespace:     SymbolPayloads::UsingNamespace,
       s_procref:        SymbolPayloads::RefSym2,
@@ -454,14 +800,28 @@ module PDB
       s_trampoline:     SymbolPayloads::Trampoline,
       s_section:        SymbolPayloads::Section,
       s_coffgroup:      SymbolPayloads::CoffGroup,
+      s_export:         SymbolPayloads::Export,
       s_callsiteinfo:   SymbolPayloads::CallSiteInfo,
+      s_framecookie:    SymbolPayloads::FrameCookie,
       s_compile3:       SymbolPayloads::Compile3,
       s_envblock:       SymbolPayloads::EnvBlock,
       s_local:          SymbolPayloads::Local,
+      s_defrange:       SymbolPayloads::DefRange,
+      s_defrange_subfield: SymbolPayloads::DefRangeSubfield,
+      s_defrange_register: SymbolPayloads::DefRangeRegister,
+      s_defrange_framepointer_rel: SymbolPayloads::DefRangeFramePointerRel,
+      s_defrange_subfield_register: SymbolPayloads::DefRangeSubfieldRegister,
+      s_defrange_framepointer_rel_full_scope: SymbolPayloads::DefRangeFramePointerRelFullScope,
+      s_defrange_register_rel: SymbolPayloads::DefRangeRegisterRel,
       s_buildinfo:      SymbolPayloads::BuildInfoSym,
       s_inlinesite:     SymbolPayloads::InlineSite,
       s_inlinesite_end: SymbolPayloads::ScopeEnd,
-      s_filestatic:     SymbolPayloads::FileStatic
+      s_filestatic:     SymbolPayloads::FileStatic,
+      s_callees:        SymbolPayloads::FunctionList,
+      s_callers:        SymbolPayloads::FunctionList,
+      s_inlinesite2:    SymbolPayloads::InlineSite2,
+      s_heapallocsite:  SymbolPayloads::HeapAllocSite,
+      s_inlinees:       SymbolPayloads::Inlinees
     }.freeze
 
     # Individual CodeView symbol record in global `snSymRecs` or per-module symbol stream.

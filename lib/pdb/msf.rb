@@ -9,7 +9,8 @@ module PDB
     MAGIC = "Microsoft C/C++ MSF 7.00\r\n\x1ADS\x00\x00\x00".b
     NIL_STREAM_SIZE = 0xFFFFFFFF
 
-    # Reassembles a fragmented MSF stream from `blocks` into a readable StringIO.
+    # Reassembles a fragmented MSF stream from `blocks` into a readable StringIO,
+    # coalescing runs of contiguous blocks into single reads.
     def self.read_stream(io, size, block_size, blocks)
       return StringIO.new("".b, "rb") if size.nil? || size.zero? || size == NIL_STREAM_SIZE
 
@@ -17,17 +18,25 @@ module PDB
       remaining = size
       block_idx = 0
       while remaining > 0
-        block = blocks[block_idx]
-        raise "Missing MSF block #{block_idx} for stream of size #{size}" unless block
+        start_block = blocks[block_idx]
+        raise "Missing MSF block #{block_idx} for stream of size #{size}" unless start_block
 
-        io.seek(block * block_size)
-        chunk_len = remaining < block_size ? remaining : block_size
+        run = 1
+        while run * block_size < remaining && blocks[block_idx + run] == start_block + run
+          run += 1
+        end
+
+        io.seek(start_block * block_size)
+        run_bytes = run * block_size
+        chunk_len = remaining < run_bytes ? remaining : run_bytes
         chunk = io.read(chunk_len)
-        raise "Unexpected EOF reading block #{block} (wanted #{chunk_len} bytes)" if chunk.nil? || chunk.bytesize != chunk_len
+        if chunk.nil? || chunk.bytesize != chunk_len
+          raise "Unexpected EOF reading block #{start_block} (wanted #{chunk_len} bytes)"
+        end
 
         str << chunk
         remaining -= chunk_len
-        block_idx += 1
+        block_idx += run
       end
       StringIO.new(str, "rb")
     end

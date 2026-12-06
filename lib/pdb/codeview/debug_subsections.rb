@@ -3,6 +3,8 @@
 require "stringio"
 require "libbin"
 require_relative "../primitives"
+require_relative "../debug_streams"
+require_relative "symbol_records"
 
 module PDB
   module CodeView
@@ -155,6 +157,82 @@ module PDB
         end
       end
 
+      # `DEBUG_S_FRAMEDATA` (0x00F5) frame/unwind data subsection.
+      class FrameDataSubsection < Structure
+        uint32 :rva_base
+        field  :entries, PDB::FrameData, count: :eof
+      end
+
+      # Standard inlinee entry (`InlineeSourceLine`, 12 bytes).
+      class InlineeSourceLine < Structure
+        uint32 :inlinee
+        uint32 :file_id
+        uint32 :source_line_num
+      end
+
+      # Extended inlinee entry (`InlineeSourceLineEx`) with additional file IDs.
+      class InlineeSourceLineEx < Structure
+        uint32 :inlinee
+        uint32 :file_id
+        uint32 :source_line_num
+        uint32 :extra_file_count
+        uint32 :extra_files, length: :extra_file_count
+      end
+
+      # `DEBUG_S_INLINEELINES` (0x00F6) inlinee source line subsection.
+      class InlineeLinesSubsection < Structure
+        SIGNATURE_NORMAL = 0
+        SIGNATURE_EX     = 1
+
+        Signature = Class.new(Enum) do |c|
+          c.type = LibBin::Structure::UInt32
+          c.map = {
+            normal:      SIGNATURE_NORMAL,
+            extra_files: SIGNATURE_EX
+          }
+        end
+
+        field :signature, Signature
+        field :entries, InlineeSourceLine, count: :eof, condition: "signature == :normal"
+        field :entries_ex, InlineeSourceLineEx, count: :eof, sequence: true, condition: "signature == :extra_files"
+
+        def extra_files?
+          signature == :extra_files
+        end
+
+        def inlinees
+          extra_files? ? (entries_ex || []) : (entries || [])
+        end
+
+        def at_inlinee(inlinee_id)
+          @by_inlinee ||= inlinees.each_with_object({}) { |e, h| h[e.inlinee] = e }
+          @by_inlinee[inlinee_id]
+        end
+      end
+
+      # `DEBUG_S_CROSSSCOPEIMPORTS` (0x00F7) entry (`CrossScopeImportItem`).
+      class CrossScopeImportEntry < Structure
+        uint32 :scope_name_offset
+        uint32 :count
+        uint32 :imports, length: :count
+      end
+
+      # `DEBUG_S_CROSSSCOPEIMPORTS` (0x00F7) subsection.
+      class CrossScopeImportsSubsection < Structure
+        field :entries, CrossScopeImportEntry, count: :eof, sequence: true
+      end
+
+      # `DEBUG_S_CROSSSCOPEEXPORTS` (0x00F8) entry (`CrossScopeExportItem`, 8 bytes).
+      class CrossScopeExportEntry < Structure
+        uint32 :local_id
+        uint32 :global_id
+      end
+
+      # `DEBUG_S_CROSSSCOPEEXPORTS` (0x00F8) subsection.
+      class CrossScopeExportsSubsection < Structure
+        field :entries, CrossScopeExportEntry, count: :eof
+      end
+
       class UnknownSubsection
         attr_reader :kind, :raw_data
 
@@ -177,9 +255,14 @@ module PDB
 
         def payload
           @payload ||= case @kind
-                       when :lines          then LinesSubsection.load(@raw_data)
-                       when :string_table   then StringTableSubsection.load(@raw_data)
-                       when :file_checksums then FileChecksumsSubsection.load(StringIO.new(@raw_data, "rb"))
+                       when :symbols             then CodeView::SymbolParser.parse_stream(StringIO.new(@raw_data, "rb"), skip_signature: false)
+                       when :lines               then LinesSubsection.load(@raw_data)
+                       when :string_table        then StringTableSubsection.load(@raw_data)
+                       when :file_checksums      then FileChecksumsSubsection.load(StringIO.new(@raw_data, "rb"))
+                       when :frame_data          then FrameDataSubsection.load(@raw_data)
+                       when :inlinee_lines       then InlineeLinesSubsection.load(@raw_data)
+                       when :cross_scope_imports then CrossScopeImportsSubsection.load(@raw_data)
+                       when :cross_scope_exports then CrossScopeExportsSubsection.load(@raw_data)
                        else UnknownSubsection.new(@kind, @raw_data)
                        end
         end
