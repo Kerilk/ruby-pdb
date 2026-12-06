@@ -11,7 +11,7 @@ module PDB
       CV_LINES_HAVE_COLUMNS = 0x0001
 
       SubsectionKind = Class.new(Enum) do |c|
-        c.set_type_size 32, false
+        c.type = LibBin::Structure::UInt32
         c.map = {
           symbols:       0x00f1, # DEBUG_S_SYMBOLS
           lines:         0x00f2, # DEBUG_S_LINES
@@ -46,7 +46,7 @@ module PDB
       # Single PC-offset to line-number entry (`CV_Line_t`).
       class LineNumberEntry < Structure
         Flags = Class.new(LibBin::Structure::Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32_LE
+          c.type = LibBin::Structure::UInt32
           c.map = {
             start_line:     24,
             delta_line_end:  7,
@@ -104,7 +104,7 @@ module PDB
       # `DEBUG_S_FILECHKSMS` (0x00F4) file checksum entries (`CV_FileChecksum_t`).
       class FileChecksumEntry < Structure
         HashType = Class.new(Enum) do |c|
-          c.set_type_size 8, false
+          c.type = LibBin::Structure::UInt8
           c.map = {
             none:   0,
             md5:    1,

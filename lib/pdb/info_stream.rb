@@ -8,7 +8,7 @@ module PDB
   # PDB Stream 1 header (`PdbStreamHeader`).
   class InfoStreamHeader < Structure
     Version = Class.new(Enum) do |c|
-      c.set_type_size 32, false
+      c.type = LibBin::Structure::UInt32
       c.map = {
         vc2:     19941610,
         vc4:     19950623,
@@ -64,13 +64,13 @@ module PDB
     uint32 :size
     uint64 :file_time
     uint32 :age
-    uint8  :padding, length: 44
+    skip   44
   end
 
   # Metadata entry in `/src/headerblock`.
   class SrcHeaderBlockEntry < Structure
     Compression = Class.new(Enum) do |c|
-      c.set_type_size 8, false
+      c.type = LibBin::Structure::UInt8
       c.map = {
         none:               0,
         run_length_encoded: 1,
@@ -89,8 +89,8 @@ module PDB
     uint32 :virtual_file_name_index
     field  :compression, Compression
     uint8  :is_virtual
-    uint16 :padding
-    uint8  :reserved, length: 8
+    skip   2 # padding
+    skip   8 # reserved
   end
 
   class SrcHeaderBlockEntryHashPair < Structure

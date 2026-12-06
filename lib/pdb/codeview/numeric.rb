@@ -155,7 +155,7 @@ module PDB
       NUMERIC_THRESHOLD = 0x8000
 
       Kind = Class.new(Enum) do |c|
-        c.set_type_size 16, false
+        c.type = LibBin::Structure::UInt16
         c.map = {
           char:       0x8000, # LF_CHAR
           short:      0x8001, # LF_SHORT

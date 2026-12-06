@@ -8,7 +8,7 @@ module PDB
   module CodeView
     # Shared property bitfield (`CV_prop_t` in MS PDB / `ClassOptions` in LLVM).
     TypeProperties = Class.new(LibBin::Structure::Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16_LE
+      c.type = LibBin::Structure::UInt16
       c.map = {
         packed:                1,
         has_ctor:              1,
@@ -29,7 +29,7 @@ module PDB
 
     # Qualifier flags on `LF_MODIFIER` (`CV_modifier_t` / `ModifierOptions`).
     ModifierOptions = Class.new(LibBin::Structure::Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16_LE
+      c.type = LibBin::Structure::UInt16
       c.map = {
         const:     1,
         volatile:  1,
@@ -40,7 +40,7 @@ module PDB
 
     # Calling conventions (`CV_call_e` / `CallingConvention`).
     CallingConvention = Class.new(Enum) do |c|
-      c.set_type_size 8, false
+      c.type = LibBin::Structure::UInt8
       c.map = {
         near_c:      0x00,
         far_c:       0x01,
@@ -83,7 +83,7 @@ module PDB
 
     # Member visibility (`CV_access_e` / `MemberAccess`).
     MemberAccess = Class.new(Enum) do |c|
-      c.set_type_size 8, false
+      c.type = LibBin::Structure::UInt8
       c.map = {
         none:      0,
         private:   1,
@@ -94,7 +94,7 @@ module PDB
 
     # Method dispatch kind (`CV_methodprop_e` / `MethodKind`).
     MethodKind = Class.new(Enum) do |c|
-      c.set_type_size 8, false
+      c.type = LibBin::Structure::UInt8
       c.map = {
         vanilla:      0x00,
         virtual:      0x01,
@@ -108,7 +108,7 @@ module PDB
 
     # Packed attributes on class/struct members and methods (`CV_fldattr_t` / `MemberAttributes`).
     FieldAttributes = Class.new(LibBin::Structure::Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16_LE
+      c.type = LibBin::Structure::UInt16
       c.map = {
         access:       [2, MemberAccess],
         method_kind:  [3, MethodKind],
@@ -167,7 +167,7 @@ module PDB
     # `LF_VTSHAPE` (0x000A) virtual function table shape descriptor.
     class VTShape < Structure
       SlotKind = Class.new(Enum) do |c|
-        c.set_type_size 8, false
+        c.type = LibBin::Structure::UInt8
         c.map = {
           near:   0x00,
           far:    0x01,
@@ -212,7 +212,7 @@ module PDB
     # `LF_POINTER` (0x1002).
     class Pointer < Structure
       PointerKind = Class.new(Enum) do |c|
-        c.set_type_size 8, false
+        c.type = LibBin::Structure::UInt8
         c.map = {
           near16:          0x00,
           far16:           0x01,
@@ -232,7 +232,7 @@ module PDB
       end
 
       PointerMode = Class.new(Enum) do |c|
-        c.set_type_size 8, false
+        c.type = LibBin::Structure::UInt8
         c.map = {
           pointer:                 0x00,
           lvalue_reference:        0x01,
@@ -243,7 +243,7 @@ module PDB
       end
 
       PointerAttributes = Class.new(LibBin::Structure::Bitfield) do |c|
-        c.type = LibBin::Structure::UInt32_LE
+        c.type = LibBin::Structure::UInt32
         c.map = {
           pointer_kind: [5, PointerKind],
           pointer_mode: [3, PointerMode],
@@ -261,7 +261,7 @@ module PDB
       end
 
       MemberPointerRepresentation = Class.new(Enum) do |c|
-        c.set_type_size 16, false
+        c.type = LibBin::Structure::UInt16
         c.map = {
           unknown:              0x00,
           data_single_inh:      0x01,
@@ -278,7 +278,7 @@ module PDB
       class MemberPointerInfo < Structure
         uint32 :containing_class
         field  :representation, MemberPointerRepresentation
-        uint16 :padding
+        skip   2 # padding
       end
 
       uint32 :pointee_type
@@ -663,7 +663,7 @@ module PDB
 
     # Leaf kinds stored in TPI (Stream 2) and IPI (Stream 4).
     TypeLeafKind = Class.new(Enum) do |c|
-      c.set_type_size 16, false
+      c.type = LibBin::Structure::UInt16
       c.map = {
         vtshape:          0x000a,
         label:            0x000e,

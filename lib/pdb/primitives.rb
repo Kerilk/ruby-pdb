@@ -156,7 +156,7 @@ module PDB
 
   # PE COFF machine architectures (`IMAGE_FILE_MACHINE_*`).
   MachineType = Class.new(Enum) do |c|
-    c.type = LibBin::Structure::UInt16_LE
+    c.type = LibBin::Structure::UInt16
     c.map = {
       unknown:      0x0000,
       target_host:  0x0001,
@@ -196,7 +196,7 @@ module PDB
 
   # CodeView CPU types (`CV_CFL_*` used in `S_COMPILE2` / `S_COMPILE3`).
   CPUType = Class.new(Enum) do |c|
-    c.type = LibBin::Structure::UInt16_LE
+    c.type = LibBin::Structure::UInt16
     c.map = {
       i8080:        0x00,
       i8086:        0x01,
@@ -263,7 +263,7 @@ module PDB
 
   # PE section header flags (`IMAGE_SCN_*`).
   ImageCharacteristics = Class.new(LibBin::Structure::Bitfield) do |c|
-    c.type = LibBin::Structure::UInt32_LE
+    c.type = LibBin::Structure::UInt32
     c.map = {
       reserved1:              3,
       type_no_pad:            1,
