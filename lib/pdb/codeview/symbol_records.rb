@@ -8,9 +8,9 @@ require_relative "type_records"
 module PDB
   module CodeView
     # CodeView symbol record kind tags (`SYM_ENUM_e` / `SymbolKind`).
-    SymbolKind = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt16
-      c.map = {
+    class SymbolKind < Enum
+      type :uint16
+      map(
         s_end:            0x0006,
         s_frameproc:      0x1012,
         s_objname:        0x1101,
@@ -61,7 +61,7 @@ module PDB
         s_inlinesite2:    0x115d,
         s_heapallocsite:  0x115e,
         s_inlinees:       0x1168
-      }
+      )
     end
 
     module SymbolPayloads
@@ -71,9 +71,9 @@ module PDB
 
       # `S_FRAMEPROC` (0x1012) (`FRAMEPROCSYM`).
       class FrameProc < Structure
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32
-          c.map = {
+        class Flags < Bitfield
+          type :uint32
+          map(
             has_alloca:            1,
             has_setjmp:            1,
             has_longjmp:           1,
@@ -96,7 +96,7 @@ module PDB
             guard_cf:              1,
             guard_cfw:             1,
             padded:                9
-          }
+          )
         end
 
         uint32 :frame_size
@@ -116,9 +116,9 @@ module PDB
 
       # `S_THUNK32` (0x1102) (`THUNKSYM32`).
       class Thunk32 < Structure
-        Ordinal = Class.new(Enum) do |c|
-          c.type = LibBin::Structure::UInt8
-          c.map = {
+        class Ordinal < Enum
+          type :uint8
+          map(
             notype:   0,
             adjustor: 1,
             vcall:    2,
@@ -126,7 +126,7 @@ module PDB
             load:     4,
             tramp_incremental: 5,
             tramp_branchisland: 6
-          }
+          )
         end
 
         uint32  :parent_offset
@@ -195,15 +195,15 @@ module PDB
 
       # `S_PUB32` (0x110E) (`PUBSYM32`).
       class Public32 < Structure
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32
-          c.map = {
+        class Flags < Bitfield
+          type :uint32
+          map(
             code:     1,
             function: 1,
             managed:  1,
             msil:     1,
             unused:  28
-          }
+          )
         end
 
         field   :flags, Flags
@@ -211,15 +211,15 @@ module PDB
         uint16  :segment
         zstring :name
 
-        def code?     = flags.code == 1
-        def function? = flags.function == 1
+        def code?     = flags.code?
+        def function? = flags.function?
       end
 
       # `S_LPROC32` (0x110F), `S_GPROC32` (0x1110), `S_LPROC32_ID` (0x1146), `S_GPROC32_ID` (0x1147) (`PROCSYM32`).
       class Proc32 < Structure
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt8
-          c.map = {
+        class Flags < Bitfield
+          type :uint8
+          map(
             no_frame_ptr:    1,
             int_return:      1,
             far_return:      1,
@@ -228,7 +228,7 @@ module PDB
             custom_call:     1,
             no_inline:       1,
             opt_debug_info:  1
-          }
+          )
         end
 
         uint32  :parent_offset
@@ -274,9 +274,9 @@ module PDB
       class Compile2 < Structure
         include EnvPairsParser
 
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32
-          c.map = {
+        class Flags < Bitfield
+          type :uint32
+          map(
             source_language:    8,
             edit_and_continue:  1,
             no_debug_info:      1,
@@ -291,7 +291,7 @@ module PDB
             pgo:                1,
             exp:                1,
             unused:            12
-          }
+          )
         end
 
         field   :flags, Flags
@@ -308,9 +308,9 @@ module PDB
 
       # `S_COMPILE3` (0x113C) (`COMPILESYM3`).
       class Compile3 < Structure
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32
-          c.map = {
+        class Flags < Bitfield
+          type :uint32
+          map(
             source_language:    8,
             edit_and_continue:  1,
             no_debug_info:      1,
@@ -325,7 +325,7 @@ module PDB
             pgo:                1,
             exp:                1,
             unused:            12
-          }
+          )
         end
 
         field   :flags, Flags
@@ -407,9 +407,9 @@ module PDB
 
       # `S_EXPORT` (0x1138) (`EXPORTSYM`).
       class Export < Structure
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt16
-          c.map = {
+        class Flags < Bitfield
+          type :uint16
+          map(
             constant:  1,
             data:      1,
             private:   1,
@@ -417,7 +417,7 @@ module PDB
             ordinal:   1,
             forwarder: 1,
             reserved: 10
-          }
+          )
         end
 
         uint16  :ordinal
@@ -427,14 +427,14 @@ module PDB
 
       # `S_FRAMECOOKIE` (0x113A) (`FRAMECOOKIESYM`).
       class FrameCookie < Structure
-        CookieType = Class.new(Enum) do |c|
-          c.type = LibBin::Structure::UInt8
-          c.map = {
+        class CookieType < Enum
+          type :uint8
+          map(
             copy:    0,
             xor_sp:  1,
             xor_bp:  2,
             xor_r13: 3
-          }
+          )
         end
 
         int32  :offset
@@ -457,12 +457,12 @@ module PDB
       end
 
       # Range attributes (`CV_RANGEATTR`, 2 bytes).
-      RangeAttr = Class.new(Bitfield) do |c|
-        c.type = LibBin::Structure::UInt16
-        c.map = {
+      class RangeAttr < Bitfield
+        type :uint16
+        map(
           maybe:   1,
           padding: 15
-        }
+        )
       end
 
       # `S_DEFRANGE` (0x113F) (`DEFRANGESYM`).
@@ -497,12 +497,12 @@ module PDB
 
       # `S_DEFRANGE_SUBFIELD_REGISTER` (0x1143) (`DEFRANGESYMSUBFIELDREGISTER`).
       class DefRangeSubfieldRegister < Structure
-        ParentOffset = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32
-          c.map = {
+        class ParentOffset < Bitfield
+          type :uint32
+          map(
             offset:  12,
             padding: 20
-          }
+          )
         end
 
         uint16 :register
@@ -523,13 +523,13 @@ module PDB
 
       # `S_DEFRANGE_REGISTER_REL` (0x1145) (`DEFRANGESYMREGISTERREL`).
       class DefRangeRegisterRel < Structure
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt16
-          c.map = {
+        class Flags < Bitfield
+          type :uint16
+          map(
             spilled_udt_member: 1,
             padding:            3,
             offset_parent:     12
-          }
+          )
         end
 
         uint16 :base_register
@@ -543,7 +543,7 @@ module PDB
         end
 
         def spilled_udt_member?
-          flags.spilled_udt_member == 1
+          flags.spilled_udt_member?
         end
       end
 
@@ -840,10 +840,37 @@ module PDB
 
       attr_accessor :stream_offset
 
+      def self.from_buffer(buf, payload_offset:, payload_length:, kind:, stream_offset:)
+        rec = allocate
+        rec.instance_variable_set(:@length, payload_length + 2)
+        rec.instance_variable_set(:@kind, kind)
+        rec.instance_variable_set(:@source_buf, buf)
+        rec.instance_variable_set(:@payload_offset, payload_offset)
+        rec.instance_variable_set(:@payload_length, payload_length)
+        rec.instance_variable_set(:@stream_offset, stream_offset)
+        rec
+      end
+
+      remove_method :raw_data
+      def raw_data
+        return @raw_data if defined?(@raw_data) && !@raw_data.nil?
+        return nil unless defined?(@source_buf) && @source_buf
+
+        @raw_data = @source_buf.byteslice(@payload_offset, @payload_length) || "".b
+      end
+
       def payload
         @payload ||= begin
           klass = SYMBOL_PAYLOAD_CLASSES[kind]
-          klass ? klass.load(raw_data) : SymbolPayloads::UnknownSymbol.new(kind, raw_data)
+          if klass
+            if defined?(@source_buf) && @source_buf
+              klass.load(@source_buf, offset: @payload_offset, limit: @payload_length)
+            else
+              klass.load(raw_data)
+            end
+          else
+            SymbolPayloads::UnknownSymbol.new(kind, raw_data)
+          end
         end
       end
     end
@@ -852,28 +879,25 @@ module PDB
     module SymbolParser
       CV_SIGNATURE_C13 = 4
 
-      def self.parse_stream(input, limit: nil, skip_signature: false)
-        io = PDB.to_io(input)
-        start_pos = io.pos
-        end_pos = limit ? [start_pos + limit, io.size].min : io.size
-
-        if skip_signature && io.pos + 4 <= end_pos
-          _sig = io.read(4).unpack1("V")
-        end
+      def self.parse_stream(input, offset: nil, limit: nil, skip_signature: false)
+        buf, start_pos, end_pos = PDB.buffer_slice_bounds(input, offset: offset, limit: limit)
+        pos = start_pos
+        pos += 4 if skip_signature && pos + 4 <= end_pos
 
         records = []
-        while io.pos + 4 <= end_pos
-          rec_offset = io.pos - start_pos
-          hdr = io.read(4)
-          rec_len, raw_kind = hdr.unpack("vv")
-          break if rec_len < 2 || io.pos + (rec_len - 2) > end_pos
+        while pos + 4 <= end_pos
+          rec_len = buf.getbyte(pos) | (buf.getbyte(pos + 1) << 8)
+          raw_kind = buf.getbyte(pos + 2) | (buf.getbyte(pos + 3) << 8)
+          break if rec_len < 2 || pos + 2 + rec_len > end_pos
 
-          rec = SymbolRecord.new
-          rec.length = rec_len
-          rec.kind = SymbolKind.decode(raw_kind)
-          rec.raw_data = io.read(rec_len - 2)
-          rec.stream_offset = rec_offset
-          records << rec
+          records << SymbolRecord.from_buffer(
+            buf,
+            payload_offset: pos + 4,
+            payload_length: rec_len - 2,
+            kind: SymbolKind.decode(raw_kind),
+            stream_offset: pos - start_pos
+          )
+          pos += 2 + rec_len
         end
         records
       end

@@ -11,14 +11,14 @@ module PDB
     SC_VERSION_2 = 0xEFFE0000 + 20140516
 
     class Header < Structure
-      Flags = Class.new(Bitfield) do |c|
-        c.type = LibBin::Structure::UInt16
-        c.map = {
+      class Flags < Bitfield
+        type :uint16
+        map(
           incremental_link: 1, # fIncLink
           stripped:         1, # fStripped
           has_ctypes:       1, # fCTypes
           unused:          13
-        }
+        )
       end
 
       int32  :version_signature      # verSignature (-1)
@@ -81,14 +81,14 @@ module PDB
 
     # Per-module metadata entry (`MODI` / `ModInfoHeader`).
     class ModuleInfo < Structure
-      Flags = Class.new(Bitfield) do |c|
-        c.type = LibBin::Structure::UInt16
-        c.map = {
+      class Flags < Bitfield
+        type :uint16
+        map(
           written:             1, # fWritten
           ec_enabled:          1, # fECEnabled
           unused:              6,
           type_server_index:   8  # iTSM
-        }
+        )
       end
 
       uint32  :mod_ptr                # pmod (unused on disk)
@@ -110,9 +110,9 @@ module PDB
       end
     end
 
-    SegmentMapDescriptorFlags = Class.new(Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16
-      c.map = {
+    class SegmentMapDescriptorFlags < Bitfield
+      type :uint16
+      map(
         read:                1,
         write:               1,
         execute:             1,
@@ -122,7 +122,7 @@ module PDB
         is_absolute_address: 1,
         is_group:            1,
         reserved2:           5
-      }
+      )
     end
 
     # Section Map descriptor (`OMFSegMapDesc`, 20 bytes).

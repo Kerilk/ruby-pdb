@@ -7,9 +7,9 @@ require_relative "primitives"
 module PDB
   # PDB Stream 1 header (`PdbStreamHeader`).
   class InfoStreamHeader < Structure
-    Version = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt32
-      c.map = {
+    class Version < Enum
+      type :uint32
+      map(
         vc2:     19941610,
         vc4:     19950623,
         vc41:    19950814,
@@ -20,7 +20,7 @@ module PDB
         vc80:    20030901,
         vc110:   20091201,
         vc140:   20140508
-      }
+      )
     end
 
     field  :version, Version
@@ -69,15 +69,15 @@ module PDB
 
   # Metadata entry in `/src/headerblock`.
   class SrcHeaderBlockEntry < Structure
-    Compression = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt8
-      c.map = {
+    class Compression < Enum
+      type :uint8
+      map(
         none:               0,
         run_length_encoded: 1,
         huffman:            2,
         lz:                 3,
         dotnet:             101
-      }
+      )
     end
 
     uint32 :size

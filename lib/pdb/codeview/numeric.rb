@@ -154,9 +154,9 @@ module PDB
     class NumericLeaf < Structure
       NUMERIC_THRESHOLD = 0x8000
 
-      Kind = Class.new(Enum) do |c|
-        c.type = LibBin::Structure::UInt16
-        c.map = {
+      class Kind < Enum
+        type :uint16
+        map(
           char:       0x8000, # LF_CHAR
           short:      0x8001, # LF_SHORT
           ushort:     0x8002, # LF_USHORT
@@ -180,7 +180,7 @@ module PDB
           date:       0x801a, # LF_DATE
           utf8string: 0x801b, # LF_UTF8STRING
           real16:     0x801c  # LF_REAL16
-        }
+        )
       end
 
       FIXED_SIZES = {
@@ -236,16 +236,16 @@ module PDB
           when :ulong     then raw_bytes.unpack1("L<")
           when :quadword  then raw_bytes.unpack1("q<")
           when :uquadword then raw_bytes.unpack1("Q<")
-          when :real16    then LibBin::Structure::Half_LE.load(raw_bytes)
+          when :real16    then LibBin::Half_LE.load(raw_bytes)
           when :real32    then raw_bytes.unpack1("e")
           when :real64    then raw_bytes.unpack1("E")
-          when :real48    then LibBin::Structure::Borland48_LE.load(raw_bytes)
-          when :real80    then LibBin::Structure::Float80_LE.load(raw_bytes)
-          when :real128   then LibBin::Structure::Float128_LE.load(raw_bytes)
+          when :real48    then LibBin::Borland48_LE.load(raw_bytes)
+          when :real80    then LibBin::Float80_LE.load(raw_bytes)
+          when :real128   then LibBin::Float128_LE.load(raw_bytes)
           when :complex32 then Complex.rect(*raw_bytes.unpack("ee"))
           when :complex64 then Complex.rect(*raw_bytes.unpack("EE"))
-          when :complex80 then Complex.rect(*LibBin::Structure::Float80_LE.load(raw_bytes, false, nil, nil, 2))
-          when :complex128 then Complex.rect(*LibBin::Structure::Float128_LE.load(raw_bytes, false, nil, nil, 2))
+          when :complex80 then Complex.rect(*LibBin::Float80_LE.load(raw_bytes, length: 2))
+          when :complex128 then Complex.rect(*LibBin::Float128_LE.load(raw_bytes, length: 2))
           when :varstring then raw_bytes.dup
           when :utf8string
             utf8_zstr.dup.force_encoding(Encoding::UTF_8)

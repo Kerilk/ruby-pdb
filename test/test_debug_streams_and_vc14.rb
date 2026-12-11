@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
+require "tempfile"
 
 class TestDebugStreamsAndVc14 < Minitest::Test
   # Helper to encode compressed unsigned integers matching CodeView binary annotations.
@@ -189,8 +190,11 @@ class TestDebugStreamsAndVc14 < Minitest::Test
     # DbgHeader optional streams
     assert_equal 2, pdb.fpo_stream.entries.length
     assert_equal :nonfpo, pdb.fpo_stream.entries[0].flags.frame_type
-    assert_equal 1, pdb.fpo_stream.entries[0].flags.has_seh
+    assert_equal true, pdb.fpo_stream.entries[0].flags.has_seh
+    assert_equal true, pdb.fpo_stream.entries[0].flags.has_seh?
+    assert_equal true, pdb.fpo_stream.entries[0].flags.use_bp?
     assert_equal :fpo, pdb.fpo_stream.entries[1].flags.frame_type
+    assert_equal false, pdb.fpo_stream.entries[1].flags.has_seh
 
     assert_equal 1, pdb.exception_stream.entries.length
     assert_equal 0x5000, pdb.exception_stream.entries[0].begin_address
@@ -206,8 +210,10 @@ class TestDebugStreamsAndVc14 < Minitest::Test
     assert_equal 0x5200, pdb.pdata_stream.entries[0].begin_address
 
     assert_equal 1, pdb.new_fpo_stream.entries.length
-    assert_equal 1, pdb.new_fpo_stream.entries[0].flags.has_seh
-    assert_equal 1, pdb.new_fpo_stream.entries[0].flags.is_function_start
+    assert_equal true, pdb.new_fpo_stream.entries[0].flags.has_seh
+    assert_equal false, pdb.new_fpo_stream.entries[0].flags.has_eh
+    assert_equal true, pdb.new_fpo_stream.entries[0].flags.is_function_start
+    assert_equal true, pdb.new_fpo_stream.entries[0].flags.is_function_start?
 
     assert_equal 0x5000, pdb.section_headers.first.virtual_address
     assert_equal 0x1000, pdb.section_headers_orig.first.virtual_address
@@ -313,19 +319,22 @@ class TestDebugStreamsAndVc14 < Minitest::Test
 
     assert_equal "l_tls".b, by_kind[:s_lthread32][0].name
     assert_equal 7, by_kind[:s_export][0].ordinal
-    assert_equal 1, by_kind[:s_export][0].flags.private
+    assert_equal true, by_kind[:s_export][0].flags.private
+    assert_equal true, by_kind[:s_export][0].flags.private?
+    assert_equal false, by_kind[:s_export][0].flags.forwarder
     assert_equal :xor_sp, by_kind[:s_framecookie][0].cookie_type
     assert_equal 335, by_kind[:s_framecookie][0].register
 
     assert_equal 99, by_kind[:s_defrange][0].program
     assert_equal 4, by_kind[:s_defrange][0].gaps[0].gap_start_offset
     assert_equal 12, by_kind[:s_defrange_subfield][0].offset_in_parent
-    assert_equal 1, by_kind[:s_defrange_register][0].attr.maybe
+    assert_equal true, by_kind[:s_defrange_register][0].attr.maybe
+    assert_equal true, by_kind[:s_defrange_register][0].attr.maybe?
     assert_equal(-32, by_kind[:s_defrange_framepointer_rel][0].offset)
     assert_equal 24, by_kind[:s_defrange_subfield_register][0].offset_in_parent
     assert_equal(-48, by_kind[:s_defrange_framepointer_rel_full_scope][0].offset)
     reg_rel = by_kind[:s_defrange_register_rel][0]
-    assert_equal 1, reg_rel.flags.spilled_udt_member
+    assert_equal true, reg_rel.flags.spilled_udt_member
     assert reg_rel.spilled_udt_member?
     assert_equal 16, reg_rel.flags.offset_parent
     assert_equal 16, reg_rel.offset_in_parent
@@ -380,7 +389,8 @@ class TestDebugStreamsAndVc14 < Minitest::Test
     assert_equal subs[0].payload.records.first, subs[0].payload.at_offset(0)
 
     assert_equal 0x1000, subs[1].payload.rva_base
-    assert_equal 1, subs[1].payload.entries[0].flags.is_function_start
+    assert_equal true, subs[1].payload.entries[0].flags.is_function_start
+    assert_equal true, subs[1].payload.entries[0].flags.is_function_start?
 
     inl_ex = subs[2].payload
     assert inl_ex.extra_files?
@@ -421,21 +431,141 @@ class TestDebugStreamsAndVc14 < Minitest::Test
     assert_equal 1, mod_stream.c13_subsections.length
 
     tpi_hdr = PDB::TpiStream::Header.new
-    tpi_hdr.hash_value_buffer_offset = 0
-    tpi_hdr.hash_value_buffer_length = 4
+    tpi_hdr.hash_value_buffer_offset = 4
+    tpi_hdr.hash_value_buffer_length = 8
     tpi_hdr.hash_key_size = 4
-    tpi_hdr.index_offset_buffer_offset = -1
-    tpi_hdr.index_offset_buffer_length = 0
-    tpi_hdr.hash_adj_buffer_offset = -1
-    tpi_hdr.hash_adj_buffer_length = 0
-    hs = PDB::TpiStream::HashStream.load([0x12345678].pack("V"), tpi_hdr)
-    assert_equal [0x12345678], hs.hash_values
+    tpi_hdr.index_offset_buffer_offset = 12
+    tpi_hdr.index_offset_buffer_length = 16
+    tpi_hdr.hash_adj_buffer_offset = 28
+    adj_blob = SyntheticPDB.build_hash_table([[7, 0x1002, 1]], capacity: 4)
+    tpi_hdr.hash_adj_buffer_length = adj_blob.bytesize
+    hs_blob = "JUNK".b + [0x12345678, 0x9ABCDEF0].pack("V2") + [0x1000, 0, 0x1010, 64].pack("V4") + adj_blob + "TAIL".b
 
+    [hs_blob, StringIO.new(hs_blob, "rb")].each do |hs_src|
+      hs = PDB::TpiStream::HashStream.load(hs_src, tpi_hdr)
+      assert_equal [0x12345678, 0x9ABCDEF0], hs.hash_values
+      assert_equal [0x1000, 0x1010], hs.index_offsets.map(&:type_index)
+      assert_equal [0, 64], hs.index_offsets.map(&:offset)
+      assert_equal({ 7 => 0x1002 }, hs.hash_adjustments.to_h)
+    end
+
+    # FieldList.load with offset and limit on String
+    fl_m0 = [0x150d, 0x0003, 0x0074].pack("vvV") + SyntheticPDB.pack_leaf_int(0) + "a\x00".b
+    fl_m1 = [0x150d, 0x0003, 0x0075].pack("vvV") + SyntheticPDB.pack_leaf_int(4) + "b\x00".b
+    fl_buf = "SKIP".b + fl_m0 + fl_m1
+    fl_slice = PDB::CodeView::FieldList.load(fl_buf, offset: 4, limit: fl_m0.bytesize)
+    assert_equal ["a"], fl_slice.entries.map(&:name)
+
+    # Resolver SegmentMap fallback when no COFF section headers exist (is_group boolean flag)
+    seg_map_bytes = [2, 2,
+                     0x010D, 0, 0, 1, 0xFFFF, 0xFFFF, 0, 0x1000,
+                     0x050D, 0, 0, 2, 0xFFFF, 0xFFFF, 0, 0x1000].pack("vv vvvvvvVV vvvvvvVV")
+    dbi_hdr_seg = [
+      -1, 19990903, 1, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0,
+      0, 0, seg_map_bytes.bytesize, 0, 0, 0, 0, 0, 0, 0x014c, 0
+    ].pack("l<VVvvvvvvVVVVVVVVvvV")
     tpi_bytes, = SyntheticPDB.build_tpi_stream([])
-    raw_pdb = SyntheticPDB.build_msf([nil, SyntheticPDB.build_info_stream, tpi_bytes], block_size: 512)
+    raw_pdb = SyntheticPDB.build_msf([nil, SyntheticPDB.build_info_stream, tpi_bytes, dbi_hdr_seg + seg_map_bytes], block_size: 512)
     pdb = PDB::File.load(raw_pdb)
     assert_equal 0, pdb.tpi_stream.type_count
     assert_equal [], pdb.section_headers
     assert_equal [], pdb.section_headers_orig
+    assert_equal 0x42, pdb.resolver.segment_offset_to_rva(1, 0x42)
+    assert_nil pdb.resolver.segment_offset_to_rva(2, 0x42)
+  end
+
+  def test_lazy_msf_lazy_indexed_tpi_and_zero_copy_records
+    # Build 4 TPI records (0x1000..0x1003) with a checkpoint table at [0x1000, 0x1002]
+    r0 = SyntheticPDB.cv_rec(0x1201, [0].pack("V"))                                                   # LF_ARGLIST ()
+    r1 = SyntheticPDB.cv_rec(0x1008, [0x0074, 0, 0, 0, 0x1000].pack("VCCvV"))                         # LF_PROCEDURE
+    r2 = SyntheticPDB.cv_rec(0x1203, "".b)                                                            # LF_FIELDLIST (empty)
+    r3 = SyntheticPDB.cv_rec(0x1505, [0, 0, 0x1002, 0, 0].pack("vvVVV") + "\x00\x00LazyBox\x00".b)    # LF_STRUCTURE LazyBox
+    recs = [r0, r1, r2, r3]
+    off_1002 = r0.bytesize + r1.bytesize
+    tpi_bytes, hash_bytes = SyntheticPDB.build_tpi_stream(
+      recs,
+      hash_stream_index: 5,
+      hash_offsets: [[0x1000, 0], [0x1002, off_1002]],
+      hash_values: [1, 2, 3, 4]
+    )
+    info_bytes = SyntheticPDB.build_info_stream(named: { "/names" => 6 })
+    names_bytes = SyntheticPDB.build_name_stream(["lazy.cpp"])
+    raw_pdb = SyntheticPDB.build_msf(
+      [nil, info_bytes, tpi_bytes, nil, nil, hash_bytes, names_bytes],
+      block_size: 512
+    )
+
+    # 1. Lazy MSF stream loading even after File.open without a block returns
+    Tempfile.create(["lazy_pdb", ".pdb"], binmode: true) do |tf|
+      tf.write(raw_pdb)
+      tf.flush
+      pdb = PDB::File.open(tf.path)
+
+      assert_kind_of PDB::MSF::StreamList, pdb.streams
+      assert_equal false, pdb.streams.loaded?(1)
+      assert_equal false, pdb.streams.loaded?(2)
+      assert_equal false, pdb.streams.loaded?(5)
+      assert_equal false, pdb.streams.loaded?(6)
+      assert_equal tpi_bytes.bytesize, pdb.stream_size(2)
+      assert_equal false, pdb.streams.loaded?(2)
+
+      # Accessing TPI loads streams 2 & 5 lazily from closed-file path; /names (6) remains unloaded
+      tpi = pdb.tpi_stream
+      assert_equal true, pdb.streams.loaded?(2)
+      assert_equal true, pdb.streams.loaded?(5)
+      assert_equal false, pdb.streams.loaded?(6)
+      assert_equal 4, tpi.type_count
+
+      # 2. Lazy TpiStream#verify_index_offsets and checkpointed TpiStream#[] without materializing @records
+      assert_empty tpi.verify_index_offsets
+      refute tpi.instance_variable_defined?(:@records)
+
+      rec = tpi[0x1003]
+      refute tpi.instance_variable_defined?(:@records)
+      assert_equal :structure, rec.kind
+      assert_equal "LazyBox", rec.payload.name
+      # Payload decoded zero-copy without slicing @raw_data; calling raw_data lazily slices it
+      refute rec.instance_variable_defined?(:@raw_data)
+      assert_equal r3.byteslice(4, r3.bytesize - 4), rec.raw_data
+
+      # Materializing tpi.records preserves object identity with cached lazy lookups
+      all_recs = tpi.records
+      assert_equal 4, all_recs.length
+      assert_same rec, all_recs[3]
+      assert_same rec, tpi[0x1003]
+    end
+
+    # Bad index offset checkpoint caught in lazy mode without materializing @records
+    bad_tpi_bytes, bad_hash_bytes = SyntheticPDB.build_tpi_stream(
+      recs,
+      hash_stream_index: 5,
+      hash_offsets: [[0x1000, 0], [0x1002, off_1002 + 4], [0x9999, 100]],
+      hash_values: [1, 2, 3, 4]
+    )
+    bad_tpi = PDB::TpiStream.load(bad_tpi_bytes)
+    bad_tpi.hash_stream = PDB::TpiStream::HashStream.load(bad_hash_bytes, bad_tpi.header)
+    mismatches = bad_tpi.verify_index_offsets
+    refute bad_tpi.instance_variable_defined?(:@records)
+    assert_equal 2, mismatches.length
+    assert_equal({ entry_index: 1, type_index: 0x1002, stored_offset: off_1002 + 4, actual_offset: off_1002 }, mismatches[0])
+    assert_equal({ entry_index: 2, type_index: 0x9999, stored_offset: 100, actual_offset: nil }, mismatches[1])
+
+    # 3. Zero-copy SymbolRecord & DebugSubsections::Subsection (including misaligned FileChecksumsSubsection)
+    sym_blob = SyntheticPDB.cv_rec(0x110e, [0x0003, 0x0040, 1].pack("VVv") + "zero_sym\x00".b)
+    sym_recs = PDB::CodeView::SymbolParser.parse_stream("PAD".b + sym_blob, offset: 3)
+    assert_equal 1, sym_recs.length
+    assert_equal "zero_sym", sym_recs[0].payload.name
+    refute sym_recs[0].instance_variable_defined?(:@raw_data)
+    assert_equal sym_blob.byteslice(4, sym_blob.bytesize - 4), sym_recs[0].raw_data
+
+    chk_e0 = [10, 2, 1].pack("VCC") + "ab".b
+    chk_e1 = [20, 2, 2].pack("VCC") + "cd".b
+    chk_sub_bytes = SyntheticPDB.c13_subsection(0x00f4, SyntheticPDB.align4(chk_e0) + chk_e1)
+    # Offset by 1 byte so data_offset is intentionally unaligned (% 4 != 0)
+    subs = PDB::CodeView::DebugSubsections.parse_stream("\x99".b + chk_sub_bytes, offset: 1)
+    assert_equal 1, subs.length
+    chk_payload = subs[0].payload
+    assert_equal 2, chk_payload.entries.length
+    assert_equal "cd", chk_payload.at_offset(8).checksum_bytes
   end
 end

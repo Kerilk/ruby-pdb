@@ -75,9 +75,7 @@ module PDB
     attr_reader :records
 
     def self.load(input)
-      io = PDB.to_io(input)
-      io.rewind
-      records = CodeView::SymbolParser.parse_stream(io, skip_signature: false)
+      records = CodeView::SymbolParser.parse_stream(input, offset: 0, skip_signature: false)
       new(records)
     end
 
@@ -108,29 +106,34 @@ module PDB
     attr_reader :module_info, :symbols, :c11_lines_data, :c13_subsections
 
     def self.load(input, module_info)
-      io = PDB.to_io(input)
-      io.rewind
-      syms = if module_info.symbol_byte_size > 4
+      sym_sz = module_info.symbol_byte_size
+      syms = if sym_sz > 4
                CodeView::SymbolParser.parse_stream(
-                 io,
-                 limit: module_info.symbol_byte_size,
+                 input,
+                 offset: 0,
+                 limit: sym_sz,
                  skip_signature: true
                )
              else
-               io.seek(module_info.symbol_byte_size, IO::SEEK_CUR) if module_info.symbol_byte_size > 0
                []
              end
 
       c11 = if module_info.c11_lines_byte_size > 0
-              io.seek(module_info.symbol_byte_size)
-              io.read(module_info.c11_lines_byte_size)
+              LibBin::Str.load(
+                input,
+                offset: sym_sz,
+                length: module_info.c11_lines_byte_size
+              )
             else
               "".b
             end
 
       c13 = if module_info.c13_lines_byte_size > 0
-              io.seek(module_info.symbol_byte_size + module_info.c11_lines_byte_size)
-              CodeView::DebugSubsections.parse_stream(io, limit: module_info.c13_lines_byte_size)
+              CodeView::DebugSubsections.parse_stream(
+                input,
+                offset: sym_sz + module_info.c11_lines_byte_size,
+                limit: module_info.c13_lines_byte_size
+              )
             else
               []
             end
