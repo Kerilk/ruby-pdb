@@ -12,13 +12,31 @@ module PDB
     input.is_a?(String) ? StringIO.new(input, "rb") : input
   end
 
+  # Resolves `(buffer, start_pos, end_pos)` for zero-copy scanning of `String`/`StringIO`/`IO`.
+  def self.buffer_slice_bounds(input, offset: nil, limit: nil)
+    if input.is_a?(String)
+      start_pos = offset ? Integer(offset) : 0
+      end_pos = limit ? [start_pos + Integer(limit), input.bytesize].min : input.bytesize
+      [input, start_pos, end_pos]
+    elsif input.is_a?(StringIO)
+      buf = input.string
+      start_pos = offset ? Integer(offset) : input.pos
+      end_pos = limit ? [start_pos + Integer(limit), buf.bytesize].min : buf.bytesize
+      [buf, start_pos, end_pos]
+    else
+      input.seek(Integer(offset)) if offset
+      buf = (limit ? input.read(Integer(limit)) : input.read) || "".b
+      [buf, 0, buf.bytesize]
+    end
+  end
+
   # Base structure class for little-endian Microsoft PDB / CodeView formats.
   class Structure < LibBin::Structure
     endian :little
   end
 
-  Enum     = LibBin::Structure::Enum
-  Bitfield = LibBin::Structure::Bitfield
+  Enum     = LibBin::Enum
+  Bitfield = LibBin::Bitfield
 
   # 128-bit UUID / GUID stored in mixed-endian Microsoft format (UUID).
   class GUID < Structure
@@ -162,9 +180,9 @@ module PDB
   end
 
   # PE COFF machine architectures (`IMAGE_FILE_MACHINE_*`).
-  MachineType = Class.new(Enum) do |c|
-    c.type = LibBin::Structure::UInt16
-    c.map = {
+  class MachineType < Enum
+    type :uint16
+    map(
       unknown:      0x0000,
       target_host:  0x0001,
       i386:         0x014c,
@@ -198,13 +216,13 @@ module PDB
       m32r:         0x9041,
       arm64:        0xAA64,
       cee:          0xC0EE
-    }
+    )
   end
 
   # CodeView CPU types (`CV_CFL_*` used in `S_COMPILE2` / `S_COMPILE3`).
-  CPUType = Class.new(Enum) do |c|
-    c.type = LibBin::Structure::UInt16
-    c.map = {
+  class CPUType < Enum
+    type :uint16
+    map(
       i8080:        0x00,
       i8086:        0x01,
       i80286:       0x02,
@@ -265,13 +283,13 @@ module PDB
       armnt:        0xF4,
       arm64:        0xF6,
       d3d11_shader: 0x100
-    }
+    )
   end
 
   # PE section header flags (`IMAGE_SCN_*`).
-  ImageCharacteristics = Class.new(Bitfield) do |c|
-    c.type = LibBin::Structure::UInt32
-    c.map = {
+  class ImageCharacteristics < Bitfield
+    type :uint32
+    map(
       reserved1:              3,
       type_no_pad:            1,
       reserved2:              1,
@@ -299,7 +317,7 @@ module PDB
       mem_execute:            1,
       mem_read:               1,
       mem_write:              1
-    }
+    )
   end
 
   # 40-byte PE COFF `IMAGE_SECTION_HEADER` stored in DBI debug header streams

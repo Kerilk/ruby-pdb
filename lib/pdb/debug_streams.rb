@@ -41,26 +41,26 @@ module PDB
 
   # Legacy x86 Frame Pointer Omission record (`FPO_DATA`, 16 bytes).
   class FpoData < Structure
-    FrameType = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt8
-      c.map = {
+    class FrameType < Enum
+      type :uint8
+      map(
         fpo:    0,
         trap:   1,
         tss:    2,
         nonfpo: 3
-      }
+      )
     end
 
-    Flags = Class.new(Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16
-      c.map = {
+    class Flags < Bitfield
+      type :uint16
+      map(
         prolog_size: 8,
         regs_saved:  3,
         has_seh:     1,
         use_bp:      1,
         reserved:    1,
         frame_type:  [2, FrameType]
-      }
+      )
     end
 
     uint32 :offset_start
@@ -77,14 +77,14 @@ module PDB
 
   # Extended frame/unwind record (`FRAMEDATA`, 32 bytes) used in `:new_fpo` and C13 `DEBUG_S_FRAMEDATA`.
   class FrameData < Structure
-    Flags = Class.new(Bitfield) do |c|
-      c.type = LibBin::Structure::UInt32
-      c.map = {
+    class Flags < Bitfield
+      type :uint32
+      map(
         has_seh:           1,
         has_eh:            1,
         is_function_start: 1,
         reserved:         29
-      }
+      )
     end
 
     uint32 :rva_start

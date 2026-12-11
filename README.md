@@ -16,7 +16,7 @@ A clean, modular Microsoft PDB v7.00 / CodeView reader implemented in Ruby on to
 
 ## Installation
 
-Add `ruby-pdb` (with `libbin >= 2.1.0`) to your Gemfile or run directly with:
+Add `ruby-pdb` (with `libbin >= 3.0.0`) to your Gemfile or run directly with:
 
 ```ruby
 require "ruby-pdb"

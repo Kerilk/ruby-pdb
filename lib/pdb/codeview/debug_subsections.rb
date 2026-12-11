@@ -11,9 +11,9 @@ module PDB
     module DebugSubsections
       CV_LINES_HAVE_COLUMNS = 0x0001
 
-      SubsectionKind = Class.new(Enum) do |c|
-        c.type = LibBin::Structure::UInt32
-        c.map = {
+      class SubsectionKind < Enum
+        type :uint32
+        map(
           symbols:       0x00f1, # DEBUG_S_SYMBOLS
           lines:         0x00f2, # DEBUG_S_LINES
           string_table:  0x00f3, # DEBUG_S_STRINGTABLE
@@ -22,15 +22,15 @@ module PDB
           inlinee_lines: 0x00f6, # DEBUG_S_INLINEELINES
           cross_scope_imports: 0x00f7,
           cross_scope_exports: 0x00f8
-        }
+        )
       end
 
       # `DEBUG_S_SYMBOLS` (0x00F1) embedded symbol records subsection.
       class SymbolsSubsection
         attr_reader :records
 
-        def self.load(input)
-          new(CodeView::SymbolParser.parse_stream(input, skip_signature: false))
+        def self.load(input, offset: nil, limit: nil)
+          new(CodeView::SymbolParser.parse_stream(input, offset: offset, limit: limit, skip_signature: false))
         end
 
         def initialize(records)
@@ -65,13 +65,13 @@ module PDB
 
       # Single PC-offset to line-number entry (`CV_Line_t`).
       class LineNumberEntry < Structure
-        Flags = Class.new(Bitfield) do |c|
-          c.type = LibBin::Structure::UInt32
-          c.map = {
+        class Flags < Bitfield
+          type :uint32
+          map(
             start_line:     24,
             delta_line_end:  7,
             is_statement:    1
-          }
+          )
         end
 
         uint32 :offset
@@ -86,7 +86,7 @@ module PDB
         end
 
         def statement?
-          info.is_statement == 1
+          info.is_statement?
         end
       end
 
@@ -123,14 +123,14 @@ module PDB
 
       # `DEBUG_S_FILECHKSMS` (0x00F4) file checksum entries (`CV_FileChecksum_t`).
       class FileChecksumEntry < Structure
-        HashType = Class.new(Enum) do |c|
-          c.type = LibBin::Structure::UInt8
-          c.map = {
+        class HashType < Enum
+          type :uint8
+          map(
             none:   0,
             md5:    1,
             sha1:   2,
             sha256: 3
-          }
+          )
         end
 
         uint32 :file_name_offset
@@ -148,7 +148,7 @@ module PDB
       class FileChecksumsSubsection < Structure
         field :entries, FileChecksumEntry, count: :eof, sequence: true, align: 4
 
-        def self.load(input, input_big = nil, *args, **kwargs)
+        def self.load(input, endian: nil, length: nil, offset: nil, limit: nil, parent: nil, index: nil)
           res = super
           offset = 0
           res.entries.each do |entry|
@@ -192,12 +192,12 @@ module PDB
         SIGNATURE_NORMAL = 0
         SIGNATURE_EX     = 1
 
-        Signature = Class.new(Enum) do |c|
-          c.type = LibBin::Structure::UInt32
-          c.map = {
+        class Signature < Enum
+          type :uint32
+          map(
             normal:      SIGNATURE_NORMAL,
             extra_files: SIGNATURE_EX
-          }
+          )
         end
 
         field :signature, Signature
@@ -252,56 +252,86 @@ module PDB
 
       # Wrapper for one `(uint32 kind, uint32 length, byte data[length])` C13 subsection.
       class Subsection
-        attr_reader :kind, :length, :raw_data, :stream_offset
+        attr_reader :kind, :length, :stream_offset
 
-        def initialize(kind:, length:, raw_data:, stream_offset:)
+        def initialize(kind:, length:, stream_offset:, raw_data: nil, source_buf: nil, data_offset: nil)
           @kind = kind
           @length = length
           @raw_data = raw_data
           @stream_offset = stream_offset
+          @source_buf = source_buf
+          @data_offset = data_offset
+        end
+
+        def raw_data
+          return @raw_data if @raw_data
+          return nil unless @source_buf
+
+          @raw_data = @source_buf.byteslice(@data_offset, @length) || "".b
         end
 
         def payload
-          @payload ||= case @kind
-                       when :symbols             then SymbolsSubsection.load(@raw_data)
-                       when :lines               then LinesSubsection.load(@raw_data)
-                       when :string_table        then StringTableSubsection.load(@raw_data)
-                       when :file_checksums      then FileChecksumsSubsection.load(@raw_data)
-                       when :frame_data          then FrameDataSubsection.load(@raw_data)
-                       when :inlinee_lines       then InlineeLinesSubsection.load(@raw_data)
-                       when :cross_scope_imports then CrossScopeImportsSubsection.load(@raw_data)
-                       when :cross_scope_exports then CrossScopeExportsSubsection.load(@raw_data)
-                       else UnknownSubsection.new(@kind, @raw_data)
+          @payload ||= if @source_buf
+                         case @kind
+                         when :symbols             then SymbolsSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                         when :lines               then LinesSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                         when :string_table        then StringTableSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                         when :file_checksums
+                           if (@data_offset & 3).zero?
+                             FileChecksumsSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                           else
+                             FileChecksumsSubsection.load(raw_data)
+                           end
+                         when :frame_data          then FrameDataSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                         when :inlinee_lines       then InlineeLinesSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                         when :cross_scope_imports then CrossScopeImportsSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                         when :cross_scope_exports then CrossScopeExportsSubsection.load(@source_buf, offset: @data_offset, limit: @length)
+                         else UnknownSubsection.new(@kind, raw_data)
+                         end
+                       else
+                         case @kind
+                         when :symbols             then SymbolsSubsection.load(raw_data)
+                         when :lines               then LinesSubsection.load(raw_data)
+                         when :string_table        then StringTableSubsection.load(raw_data)
+                         when :file_checksums      then FileChecksumsSubsection.load(raw_data)
+                         when :frame_data          then FrameDataSubsection.load(raw_data)
+                         when :inlinee_lines       then InlineeLinesSubsection.load(raw_data)
+                         when :cross_scope_imports then CrossScopeImportsSubsection.load(raw_data)
+                         when :cross_scope_exports then CrossScopeExportsSubsection.load(raw_data)
+                         else UnknownSubsection.new(@kind, raw_data)
+                         end
                        end
         end
       end
 
-      def self.parse_stream(input, limit: nil)
-        io = PDB.to_io(input)
-        start_pos = io.pos
-        end_pos = limit ? [start_pos + limit, io.size].min : io.size
+      def self.parse_stream(input, offset: nil, limit: nil)
+        buf, start_pos, end_pos = PDB.buffer_slice_bounds(input, offset: offset, limit: limit)
         subsections = []
+        pos = start_pos
 
-        while io.pos + 8 <= end_pos
-          rem = (io.pos - start_pos) % 4
-          if rem != 0
-            skip = 4 - rem
-            break if io.pos + skip + 8 > end_pos
-
-            io.seek(skip, IO::SEEK_CUR)
+        while pos + 8 <= end_pos
+          rem = (pos - start_pos) & 3
+          unless rem.zero?
+            pos += 4 - rem
+            break if pos + 8 > end_pos
           end
 
-          sub_offset = io.pos - start_pos
-          raw_kind, len = io.read(8).unpack("VV")
-          break if io.pos + len > end_pos
+          sub_offset = pos - start_pos
+          raw_kind = buf.getbyte(pos) | (buf.getbyte(pos + 1) << 8) |
+                     (buf.getbyte(pos + 2) << 16) | (buf.getbyte(pos + 3) << 24)
+          len = buf.getbyte(pos + 4) | (buf.getbyte(pos + 5) << 8) |
+                (buf.getbyte(pos + 6) << 16) | (buf.getbyte(pos + 7) << 24)
+          data_offset = pos + 8
+          break if data_offset + len > end_pos
 
-          data = io.read(len) || "".b
           subsections << Subsection.new(
             kind: SubsectionKind.decode(raw_kind),
             length: len,
-            raw_data: data,
-            stream_offset: sub_offset
+            stream_offset: sub_offset,
+            source_buf: buf,
+            data_offset: data_offset
           )
+          pos = data_offset + len
         end
         subsections
       end

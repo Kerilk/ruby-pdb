@@ -26,9 +26,8 @@ module PDB
            offset: "super_block\\block_map_addr * super_block\\block_size",
            count:  "(super_block\\num_directory_bytes + super_block\\block_size - 1) / super_block\\block_size"
 
-    attr_accessor :stream_directory,
-                  :streams,
-                  :info_stream,
+    attr_accessor :stream_directory, :streams
+    attr_writer   :info_stream,
                   :names,
                   :src_header_block,
                   :tpi_stream,
@@ -42,59 +41,87 @@ module PDB
       end
     end
 
-    def self.load(input, input_big = nil, *args, **kwargs)
+    def self.load(input, endian: nil, length: nil, offset: nil, limit: nil, parent: nil, index: nil)
       io = PDB.to_io(input)
-      res = super(io, input_big, *args, **kwargs)
+      res = super(io, endian: endian, length: length, offset: offset, limit: limit, parent: parent, index: index)
       sb = res.super_block
 
-      dir_io = MSF.read_stream(io, sb.num_directory_bytes, sb.block_size, res.stream_directory_block_map)
-      res.stream_directory = MSF::StreamDirectory.load(dir_io, input_big, res)
+      dir_bytes = MSF.read_stream_bytes(io, sb.num_directory_bytes, sb.block_size, res.stream_directory_block_map)
+      res.stream_directory = MSF::StreamDirectory.load(dir_bytes, endian: endian, parent: res)
 
-      sizes = res.stream_directory.stream_sizes
-      blocks = res.stream_directory.stream_blocks
-      res.streams = Array.new(res.stream_directory.num_streams) do |i|
-        MSF.read_stream(io, sizes[i], sb.block_size, blocks[i])
-      end
-
-      if res.streams[STREAM_INFO]&.size.to_i > 0
-        res.streams[STREAM_INFO].rewind
-        res.info_stream = InfoStream.load(res.streams[STREAM_INFO])
-      end
-
-      if res.info_stream
-        named = res.info_stream.named_streams
-        if (idx = named["/names"]) && res.stream_non_empty?(idx)
-          res.streams[idx].rewind
-          res.names = NameStream.load(res.streams[idx])
-        end
-        if (idx = named["/src/headerblock"]) && res.stream_non_empty?(idx)
-          res.streams[idx].rewind
-          res.src_header_block = SrcHeaderBlock.load(res.streams[idx])
-        end
-      end
-
-      if res.stream_non_empty?(STREAM_TPI)
-        res.tpi_stream = load_tpi_family(res, STREAM_TPI)
-      end
-
-      if res.stream_non_empty?(STREAM_IPI) && res.streams[STREAM_IPI].size >= 56
-        # Note: some older PDBs assign stream 4 to `/LinkInfo` instead of IPI
-        unless res.info_stream&.named_streams&.value?(STREAM_IPI)
-          res.ipi_stream = load_tpi_family(res, STREAM_IPI)
-        end
-      end
-
-      if res.stream_non_empty?(STREAM_DBI)
-        res.streams[STREAM_DBI].rewind
-        res.dbi_stream = DbiStream.load(res.streams[STREAM_DBI])
-      end
+      source_path = input.respond_to?(:path) ? input.path : nil
+      backing_io = input.is_a?(String) ? input : io
+      res.streams = MSF::StreamList.new(backing_io, res.stream_directory, sb.block_size, source_path: source_path)
 
       res
     end
 
-    def stream_non_empty?(idx)
+    def stream_size(idx)
+      return 0 if idx.nil? || streams.nil?
+      return streams.byte_size(idx) if streams.is_a?(MSF::StreamList)
+
+      streams[idx]&.size.to_i
+    end
+
+    def stream_bytes(idx)
+      return nil if idx.nil? || streams.nil?
+      return streams.bytes(idx) if streams.is_a?(MSF::StreamList)
+
       s = streams[idx]
-      !s.nil? && s.size > 0
+      return nil unless s
+
+      s.is_a?(String) ? s : s.string
+    end
+
+    def stream_non_empty?(idx)
+      stream_size(idx) > 0
+    end
+
+    # Lazily loaded PDB Info Stream (`STREAM_INFO`, Stream 1).
+    def info_stream
+      return @info_stream if defined?(@info_stream)
+
+      @info_stream = stream_non_empty?(STREAM_INFO) ? InfoStream.load(stream_bytes(STREAM_INFO)) : nil
+    end
+
+    # Lazily loaded `/names` string table stream.
+    def names
+      return @names if defined?(@names)
+
+      idx = info_stream&.named_streams&.[]("/names")
+      @names = idx && stream_non_empty?(idx) ? NameStream.load(stream_bytes(idx)) : nil
+    end
+
+    # Lazily loaded `/src/headerblock` stream.
+    def src_header_block
+      return @src_header_block if defined?(@src_header_block)
+
+      idx = info_stream&.named_streams&.[]("/src/headerblock")
+      @src_header_block = idx && stream_non_empty?(idx) ? SrcHeaderBlock.load(stream_bytes(idx)) : nil
+    end
+
+    # Lazily loaded Type Program Information stream (`STREAM_TPI`, Stream 2).
+    def tpi_stream
+      return @tpi_stream if defined?(@tpi_stream)
+
+      @tpi_stream = stream_non_empty?(STREAM_TPI) ? self.class.send(:load_tpi_family, self, STREAM_TPI) : nil
+    end
+
+    # Lazily loaded ID Program Information stream (`STREAM_IPI`, Stream 4).
+    def ipi_stream
+      return @ipi_stream if defined?(@ipi_stream)
+
+      # Note: some older PDBs assign stream 4 to `/LinkInfo` instead of IPI
+      @ipi_stream = if stream_size(STREAM_IPI) >= 56 && !info_stream&.named_streams&.value?(STREAM_IPI)
+                      self.class.send(:load_tpi_family, self, STREAM_IPI)
+                    end
+    end
+
+    # Lazily loaded Debug Information stream (`STREAM_DBI`, Stream 3).
+    def dbi_stream
+      return @dbi_stream if defined?(@dbi_stream)
+
+      @dbi_stream = stream_non_empty?(STREAM_DBI) ? DbiStream.load(stream_bytes(STREAM_DBI)) : nil
     end
 
     # Lazily loaded Global Symbol Index (GSI) stream (`snGSSyms`).
@@ -103,8 +130,7 @@ module PDB
 
       idx = dbi_stream&.header&.global_symbols_stream
       @gsi_stream = if idx && idx != DbiStream::NIL_STREAM && stream_non_empty?(idx)
-                      streams[idx].rewind
-                      GsiStream.load(streams[idx])
+                      GsiStream.load(stream_bytes(idx))
                     end
     end
 
@@ -114,8 +140,7 @@ module PDB
 
       idx = dbi_stream&.header&.public_symbols_stream
       @psi_stream = if idx && idx != DbiStream::NIL_STREAM && stream_non_empty?(idx)
-                      streams[idx].rewind
-                      PsiStream.load(streams[idx])
+                      PsiStream.load(stream_bytes(idx))
                     end
     end
 
@@ -125,8 +150,7 @@ module PDB
 
       idx = dbi_stream&.header&.sym_records_stream
       @symbol_records = if idx && idx != DbiStream::NIL_STREAM && stream_non_empty?(idx)
-                          streams[idx].rewind
-                          SymbolRecordStream.load(streams[idx])
+                          SymbolRecordStream.load(stream_bytes(idx))
                         end
     end
 
@@ -163,7 +187,7 @@ module PDB
       mod_info = dbi_stream&.modules&.[](module_index)
       @module_streams_cache[module_index] =
         if mod_info && mod_info.has_stream? && stream_non_empty?(mod_info.stream_index)
-          ModuleStream.load(streams[mod_info.stream_index], mod_info)
+          ModuleStream.load(stream_bytes(mod_info.stream_index), mod_info)
         end
     end
 
@@ -197,18 +221,14 @@ module PDB
       idx = hdr.public_send(header_method)
       return nil if idx.nil? || idx == DbiStream::NIL_STREAM || !stream_non_empty?(idx)
 
-      io = streams[idx]
-      io.rewind
-      klass.load(io)
+      klass.load(stream_bytes(idx))
     end
 
     def self.load_tpi_family(pdb, stream_idx)
-      io = pdb.streams[stream_idx]
-      io.rewind
-      tpi = TpiStream.load(io)
+      tpi = TpiStream.load(pdb.stream_bytes(stream_idx))
       hs_idx = tpi.header.hash_stream_index
       if tpi.header.has_hash_stream? && pdb.stream_non_empty?(hs_idx)
-        tpi.hash_stream = TpiStream::HashStream.load(pdb.streams[hs_idx], tpi.header)
+        tpi.hash_stream = TpiStream::HashStream.load(pdb.stream_bytes(hs_idx), tpi.header)
       end
       tpi
     end

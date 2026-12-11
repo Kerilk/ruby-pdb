@@ -7,9 +7,9 @@ require_relative "numeric"
 module PDB
   module CodeView
     # Shared property bitfield (`CV_prop_t` in MS PDB / `ClassOptions` in LLVM).
-    TypeProperties = Class.new(Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16
-      c.map = {
+    class TypeProperties < Bitfield
+      type :uint16
+      map(
         packed:                1,
         has_ctor:              1,
         has_overloaded_ops:    1,
@@ -24,24 +24,24 @@ module PDB
         hfa:                   2,
         is_intrinsic:          1,
         mocom:                 2
-      }
+      )
     end
 
     # Qualifier flags on `LF_MODIFIER` (`CV_modifier_t` / `ModifierOptions`).
-    ModifierOptions = Class.new(Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16
-      c.map = {
+    class ModifierOptions < Bitfield
+      type :uint16
+      map(
         const:     1,
         volatile:  1,
         unaligned: 1,
         unused:   13
-      }
+      )
     end
 
     # Calling conventions (`CV_call_e` / `CallingConvention`).
-    CallingConvention = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt8
-      c.map = {
+    class CallingConvention < Enum
+      type :uint8
+      map(
         near_c:      0x00,
         far_c:       0x01,
         near_pascal: 0x02,
@@ -67,35 +67,35 @@ module PDB
         clrcall:     0x16,
         inline:      0x17,
         near_vector: 0x18
-      }
+      )
     end
 
     # Function flags (`CV_funcattr_t` / `FunctionOptions`).
-    FunctionOptions = Class.new(Bitfield) do |c|
-      c.type = LibBin::Structure::UInt8
-      c.map = {
+    class FunctionOptions < Bitfield
+      type :uint8
+      map(
         cxx_return_udt: 1,
         constructor:    1,
         ctor_vbase:     1,
         unused:         5
-      }
+      )
     end
 
     # Member visibility (`CV_access_e` / `MemberAccess`).
-    MemberAccess = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt8
-      c.map = {
+    class MemberAccess < Enum
+      type :uint8
+      map(
         none:      0,
         private:   1,
         protected: 2,
         public:    3
-      }
+      )
     end
 
     # Method dispatch kind (`CV_methodprop_e` / `MethodKind`).
-    MethodKind = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt8
-      c.map = {
+    class MethodKind < Enum
+      type :uint8
+      map(
         vanilla:      0x00,
         virtual:      0x01,
         static:       0x02,
@@ -103,13 +103,13 @@ module PDB
         intro_virt:   0x04,
         pure_virt:    0x05,
         pure_intro:   0x06
-      }
+      )
     end
 
     # Packed attributes on class/struct members and methods (`CV_fldattr_t` / `MemberAttributes`).
-    FieldAttributes = Class.new(Bitfield) do |c|
-      c.type = LibBin::Structure::UInt16
-      c.map = {
+    class FieldAttributes < Bitfield
+      type :uint16
+      map(
         access:       [2, MemberAccess],
         method_kind:  [3, MethodKind],
         pseudo:       1,
@@ -118,7 +118,7 @@ module PDB
         compgenx:     1,
         sealed:       1,
         unused:       6
-      }
+      )
     end
 
     module FieldAttributesAccessors
@@ -138,37 +138,37 @@ module PDB
 
     module TypePropertyPredicates
       def forward_ref?
-        property.is_forward_ref == 1
+        property.is_forward_ref?
       end
 
       def has_unique_name?
-        property.has_unique_name == 1
+        property.has_unique_name?
       end
 
       def nested?
-        property.is_nested == 1
+        property.is_nested?
       end
     end
 
     module FunctionOptionPredicates
       def cxx_return_udt?
-        options.cxx_return_udt == 1
+        options.cxx_return_udt?
       end
 
       def constructor?
-        options.constructor == 1
+        options.constructor?
       end
 
       def ctor_vbase?
-        options.ctor_vbase == 1
+        options.ctor_vbase?
       end
     end
 
     # `LF_VTSHAPE` (0x000A) virtual function table shape descriptor.
     class VTShape < Structure
-      SlotKind = Class.new(Enum) do |c|
-        c.type = LibBin::Structure::UInt8
-        c.map = {
+      class SlotKind < Enum
+        type :uint8
+        map(
           near:   0x00,
           far:    0x01,
           thin:   0x02,
@@ -177,7 +177,7 @@ module PDB
           near32: 0x05,
           far32:  0x06,
           unused: 0x07
-        }
+        )
       end
 
       uint16 :count
@@ -197,23 +197,23 @@ module PDB
       field  :modifiers, ModifierOptions
 
       def const?
-        modifiers.const == 1
+        modifiers.const?
       end
 
       def volatile?
-        modifiers.volatile == 1
+        modifiers.volatile?
       end
 
       def unaligned?
-        modifiers.unaligned == 1
+        modifiers.unaligned?
       end
     end
 
     # `LF_POINTER` (0x1002).
     class Pointer < Structure
-      PointerKind = Class.new(Enum) do |c|
-        c.type = LibBin::Structure::UInt8
-        c.map = {
+      class PointerKind < Enum
+        type :uint8
+        map(
           near16:          0x00,
           far16:           0x01,
           huge16:          0x02,
@@ -228,23 +228,23 @@ module PDB
           far32:           0x0b,
           near64:          0x0c,
           unused:          0x0d
-        }
+        )
       end
 
-      PointerMode = Class.new(Enum) do |c|
-        c.type = LibBin::Structure::UInt8
-        c.map = {
+      class PointerMode < Enum
+        type :uint8
+        map(
           pointer:                 0x00,
           lvalue_reference:        0x01,
           pointer_to_data_member:  0x02,
           pointer_to_member_func:  0x03,
           rvalue_reference:        0x04
-        }
+        )
       end
 
-      PointerAttributes = Class.new(Bitfield) do |c|
-        c.type = LibBin::Structure::UInt32
-        c.map = {
+      class PointerAttributes < Bitfield
+        type :uint32
+        map(
           pointer_kind: [5, PointerKind],
           pointer_mode: [3, PointerMode],
           is_flat:      1,
@@ -257,12 +257,12 @@ module PDB
           is_lref:      1,
           is_rref:      1,
           unused:      10
-        }
+        )
       end
 
-      MemberPointerRepresentation = Class.new(Enum) do |c|
-        c.type = LibBin::Structure::UInt16
-        c.map = {
+      class MemberPointerRepresentation < Enum
+        type :uint16
+        map(
           unknown:              0x00,
           data_single_inh:      0x01,
           data_multiple_inh:    0x02,
@@ -272,7 +272,7 @@ module PDB
           func_multiple_inh:    0x06,
           func_virtual_inh:     0x07,
           func_general:         0x08
-        }
+        )
       end
 
       class MemberPointerInfo < Structure
@@ -302,13 +302,13 @@ module PDB
         attributes.size
       end
 
-      def const?     = attributes.is_const == 1
-      def volatile?  = attributes.is_volatile == 1
-      def unaligned? = attributes.is_unaligned == 1
-      def restrict?  = attributes.is_restrict == 1
-      def flat?      = attributes.is_flat == 1
-      def lref?      = attributes.is_lref == 1
-      def rref?      = attributes.is_rref == 1
+      def const?     = attributes.is_const?
+      def volatile?  = attributes.is_volatile?
+      def unaligned? = attributes.is_unaligned?
+      def restrict?  = attributes.is_restrict?
+      def flat?      = attributes.is_flat?
+      def lref?      = attributes.is_lref?
+      def rref?      = attributes.is_rref?
     end
 
     # `LF_PROCEDURE` (0x1008).
@@ -382,7 +382,7 @@ module PDB
       uint32  :vtable_shape
       field   :byte_size, NumericLeaf
       zstring :name
-      zstring :unique_name, condition: "property.has_unique_name == 1"
+      zstring :unique_name, condition: "has_unique_name?"
     end
 
     # `LF_UNION` (0x1506).
@@ -394,7 +394,7 @@ module PDB
       uint32  :field_list
       field   :byte_size, NumericLeaf
       zstring :name
-      zstring :unique_name, condition: "property.has_unique_name == 1"
+      zstring :unique_name, condition: "has_unique_name?"
     end
 
     # `LF_ENUM` (0x1507).
@@ -406,7 +406,7 @@ module PDB
       uint32  :underlying_type
       uint32  :field_list
       zstring :name
-      zstring :unique_name, condition: "property.has_unique_name == 1"
+      zstring :unique_name, condition: "has_unique_name?"
     end
 
     # `LF_LABEL` (0x000E).
@@ -625,27 +625,47 @@ module PDB
 
       attr_accessor :entries
 
-      def self.load(input, _input_big = false, *args)
+      def self.load(input, endian: nil, length: nil, offset: nil, limit: nil, parent: nil, index: nil)
+        LibBin.resolve_endian(endian)
+        raise ArgumentError, "length is not supported for FieldList" unless length.nil?
+
         io = PDB.to_io(input)
+        io.seek(offset) if offset
+        start_pos = io.pos
+        end_pos = limit ? [start_pos + limit, io.size].min : io.size
+
         res = new
         res.entries = []
-        until io.eof?
-          while (b = io.getbyte) && b >= LF_PAD0
+        while io.pos < end_pos
+          b = nil
+          while io.pos < end_pos
+            byte = io.getbyte
+            break unless byte
+
+            if byte < LF_PAD0
+              b = byte
+              break
+            end
           end
           break unless b
 
           io.ungetbyte(b)
-          break if io.pos + 2 > io.size
+          break if io.pos + 2 > end_pos
 
           pos = io.pos
-          leaf = io.read(2).unpack1("S<")
-          io.pos = pos
+          if io.is_a?(StringIO)
+            s = io.string
+            leaf = s.getbyte(pos) | (s.getbyte(pos + 1) << 8)
+          else
+            leaf = io.read(2).unpack1("S<")
+            io.pos = pos
+          end
           klass = SUBRECORD_MAP[leaf]
           unless klass
             raise PDB::Error, "Unsupported LF_FIELDLIST member leaf 0x#{leaf.to_s(16)} at offset #{pos}"
           end
 
-          res.entries << klass.load(io)
+          res.entries << klass.load(io, limit: end_pos - io.pos)
         end
         res
       end
@@ -662,9 +682,9 @@ module PDB
     end
 
     # Leaf kinds stored in TPI (Stream 2) and IPI (Stream 4).
-    TypeLeafKind = Class.new(Enum) do |c|
-      c.type = LibBin::Structure::UInt16
-      c.map = {
+    class TypeLeafKind < Enum
+      type :uint16
+      map(
         vtshape:          0x000a,
         label:            0x000e,
         endprecomp:       0x0014,
@@ -692,7 +712,7 @@ module PDB
         string_id:        0x1605,
         udt_src_line:     0x1606,
         udt_mod_src_line: 0x1607
-      }
+      )
     end
 
     PAYLOAD_CLASSES = {
@@ -733,6 +753,26 @@ module PDB
 
       attr_accessor :byte_offset, :type_index
 
+      def self.from_buffer(buf, payload_offset:, payload_length:, kind:, byte_offset:, type_index:)
+        rec = allocate
+        rec.instance_variable_set(:@length, payload_length + 2)
+        rec.instance_variable_set(:@kind, kind)
+        rec.instance_variable_set(:@source_buf, buf)
+        rec.instance_variable_set(:@payload_offset, payload_offset)
+        rec.instance_variable_set(:@payload_length, payload_length)
+        rec.instance_variable_set(:@byte_offset, byte_offset)
+        rec.instance_variable_set(:@type_index, type_index)
+        rec
+      end
+
+      remove_method :raw_data
+      def raw_data
+        return @raw_data if defined?(@raw_data) && !@raw_data.nil?
+        return nil unless defined?(@source_buf) && @source_buf
+
+        @raw_data = @source_buf.byteslice(@payload_offset, @payload_length) || "".b
+      end
+
       def total_byte_size
         2 + length
       end
@@ -740,7 +780,15 @@ module PDB
       def payload
         @payload ||= begin
           klass = PAYLOAD_CLASSES[kind]
-          klass ? klass.load(raw_data) : UnknownTypeRecord.new(kind, raw_data)
+          if klass
+            if defined?(@source_buf) && @source_buf
+              klass.load(@source_buf, offset: @payload_offset, limit: @payload_length)
+            else
+              klass.load(raw_data)
+            end
+          else
+            UnknownTypeRecord.new(kind, raw_data)
+          end
         end
       end
     end

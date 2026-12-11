@@ -49,7 +49,7 @@ module PDB
       pdb.tpi_stream[type_index]&.payload
     end
 
-    # Resolves a forward-reference class/struct/union/enum (`is_forward_ref == 1`)
+    # Resolves a forward-reference class/struct/union/enum (`is_forward_ref?`)
     # to its complete definition record in TPI, matching by `unique_name` first
     # and then falling back to `name`.
     def resolve_full_definition(type_index)
@@ -321,7 +321,7 @@ module PDB
       return nil unless seg_map
 
       desc = seg_map.descriptors[segment - 1]
-      return nil unless desc && desc.flags.is_group.zero?
+      return nil unless desc && !desc.flags.is_group?
 
       offset
     end
