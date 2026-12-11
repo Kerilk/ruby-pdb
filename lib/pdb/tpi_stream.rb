@@ -139,7 +139,7 @@ module PDB
 
       pos = @records_start + rel_off
       while cur_ti < type_index && pos + 2 <= @records_end
-        rec_len = @source_buf.getbyte(pos) | (@source_buf.getbyte(pos + 1) << 8)
+        rec_len = @source_buf.unpack1("v", offset: pos)
         break if rec_len < 2
 
         pos += 2 + rec_len
@@ -147,10 +147,9 @@ module PDB
       end
       return nil if cur_ti != type_index || pos + 4 > @records_end
 
-      rec_len = @source_buf.getbyte(pos) | (@source_buf.getbyte(pos + 1) << 8)
+      rec_len, raw_kind = @source_buf.unpack("vv", offset: pos)
       return nil if rec_len < 2 || pos + 2 + rec_len > @records_end
 
-      raw_kind = @source_buf.getbyte(pos + 2) | (@source_buf.getbyte(pos + 3) << 8)
       @record_cache[type_index] = CodeView::TypeRecord.from_buffer(
         @source_buf,
         payload_offset: pos + 4,
@@ -171,14 +170,13 @@ module PDB
       pos = @records_start
       i = 0
       while i < count && pos + 4 <= @records_end
-        rec_len = @source_buf.getbyte(pos) | (@source_buf.getbyte(pos + 1) << 8)
+        rec_len, raw_kind = @source_buf.unpack("vv", offset: pos)
         break if rec_len < 2 || pos + 2 + rec_len > @records_end
 
         ti = begin_ti + i
         rec = if @record_cache.key?(ti)
                 @record_cache[ti]
               else
-                raw_kind = @source_buf.getbyte(pos + 2) | (@source_buf.getbyte(pos + 3) << 8)
                 CodeView::TypeRecord.from_buffer(
                   @source_buf,
                   payload_offset: pos + 4,
@@ -251,7 +249,7 @@ module PDB
             matched[idx] = true
           end
         end
-        rec_len = @source_buf.getbyte(pos) | (@source_buf.getbyte(pos + 1) << 8)
+        rec_len = @source_buf.unpack1("v", offset: pos)
         break if rec_len < 2 || pos + 2 + rec_len > @records_end
 
         pos += 2 + rec_len

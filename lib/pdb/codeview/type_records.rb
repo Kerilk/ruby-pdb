@@ -654,10 +654,9 @@ module PDB
 
           pos = io.pos
           if io.is_a?(StringIO)
-            s = io.string
-            leaf = s.getbyte(pos) | (s.getbyte(pos + 1) << 8)
+            leaf = io.string.unpack1("v", offset: pos)
           else
-            leaf = io.read(2).unpack1("S<")
+            leaf = io.read(2).unpack1("v")
             io.pos = pos
           end
           klass = SUBRECORD_MAP[leaf]
