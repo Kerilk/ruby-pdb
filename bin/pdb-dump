@@ -26,6 +26,7 @@ parser = OptionParser.new do |opts|
   opts.on("--symbols", "Print global symbol stream breakdown") { options[:symbols] = true }
   opts.on("--modules", "List DBI modules") { options[:modules] = true }
   opts.on("--headers", "Emit C/C++ type headers to stdout") { options[:headers] = true }
+  opts.on("-v", "--version", "Show version") { puts "pdb-dump #{PDB::VERSION}"; exit }
   opts.on("-h", "--help", "Show help") { puts opts; exit }
 end
 
