@@ -25,6 +25,11 @@ module PDB
         )
       end
 
+      class SubsectionHeader < Structure
+        field  :kind, SubsectionKind
+        uint32 :length
+      end
+
       # `DEBUG_S_SYMBOLS` (0x00F1) embedded symbol records subsection.
       class SymbolsSubsection
         attr_reader :records
@@ -317,21 +322,18 @@ module PDB
           end
 
           sub_offset = pos - start_pos
-          raw_kind = buf.getbyte(pos) | (buf.getbyte(pos + 1) << 8) |
-                     (buf.getbyte(pos + 2) << 16) | (buf.getbyte(pos + 3) << 24)
-          len = buf.getbyte(pos + 4) | (buf.getbyte(pos + 5) << 8) |
-                (buf.getbyte(pos + 6) << 16) | (buf.getbyte(pos + 7) << 24)
+          hdr = SubsectionHeader.load(buf, offset: pos)
           data_offset = pos + 8
-          break if data_offset + len > end_pos
+          break if data_offset + hdr.length > end_pos
 
           subsections << Subsection.new(
-            kind: SubsectionKind.decode(raw_kind),
-            length: len,
+            kind: hdr.kind,
+            length: hdr.length,
             stream_offset: sub_offset,
             source_buf: buf,
             data_offset: data_offset
           )
-          pos = data_offset + len
+          pos = data_offset + hdr.length
         end
         subsections
       end

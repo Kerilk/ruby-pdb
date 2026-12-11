@@ -688,15 +688,11 @@ module PDB
           elsif (b0 & 0xC0) == 0x80
             return [nil, pos] if pos + 2 > data.bytesize
 
-            [((b0 & 0x3F) << 8) | data.getbyte(pos + 1), pos + 2]
+            [data.unpack1("n", offset: pos) & 0x3FFF, pos + 2]
           elsif (b0 & 0xE0) == 0xC0
             return [nil, pos] if pos + 4 > data.bytesize
 
-            val = ((b0 & 0x1F) << 24) |
-                  (data.getbyte(pos + 1) << 16) |
-                  (data.getbyte(pos + 2) << 8) |
-                  data.getbyte(pos + 3)
-            [val, pos + 4]
+            [data.unpack1("N", offset: pos) & 0x1FFFFFFF, pos + 4]
           else
             [nil, pos]
           end
@@ -886,8 +882,7 @@ module PDB
 
         records = []
         while pos + 4 <= end_pos
-          rec_len = buf.getbyte(pos) | (buf.getbyte(pos + 1) << 8)
-          raw_kind = buf.getbyte(pos + 2) | (buf.getbyte(pos + 3) << 8)
+          rec_len, raw_kind = buf.unpack("vv", offset: pos)
           break if rec_len < 2 || pos + 2 + rec_len > end_pos
 
           records << SymbolRecord.from_buffer(
